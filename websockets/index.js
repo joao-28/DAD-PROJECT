@@ -1,13 +1,7 @@
-import { Server } from "socket.io";
+import { serverStart } from "./server.js"
+import { config } from "./config.js"
 
-const io = new Server(3000, {
-  cors:{
-    origin: "*"
-  }
-});
+serverStart(config.port)
 
-io.on("connection", (socket) => {
-  socket.on("echo",(msg) => {
-    socket.emit("echo", msg);
-  });
-});
+console.log(`[Server] Socket.IO server running on port ${config.port}`)
+console.log("[Server] Waiting for connections...")

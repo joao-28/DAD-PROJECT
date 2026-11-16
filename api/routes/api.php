@@ -12,11 +12,11 @@ Route::middleware('auth:sanctum')->group(function () {
         return $request->user();
     });
     Route::post('logout', [AuthController::class, 'logout']);
-});
 
-Route::apiResources([
-    'users' => UserController::class
-]);
+    Route::apiResources([
+        'users' => UserController::class
+    ]);
+});
 
 Route::get('metadata', function () {
     return [

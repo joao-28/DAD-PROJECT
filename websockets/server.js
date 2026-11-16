@@ -1,0 +1,43 @@
+import { createServer } from "node:http"
+import { Server } from "socket.io"
+
+import { config } from "./config.js"
+import { handleConnectionEvents } from "./events/connection.js"
+
+export const server = {
+    http: null,
+    io: null,
+}
+
+const handleHttpRequest = (request, response) => {
+    if (request.url === "/health") {
+        response.writeHead(200, { "Content-Type": "text/plain" })
+        response.end("ok")
+        return
+    }
+
+    response.writeHead(404, { "Content-Type": "text/plain" })
+    response.end("not found")
+}
+
+export const serverStart = (port = config.port) => {
+    server.http = createServer(handleHttpRequest)
+
+    server.io = new Server(server.http, {
+        path: config.path,
+        cors: {
+            origin: config.corsOrigin,
+        },
+    })
+
+    server.io.on("connection", (socket) => {
+        console.log(`[Connection] New socket ${socket.id}`)
+        handleConnectionEvents(server.io, socket)
+    })
+
+    server.http.listen(port, () => {
+        console.log(`[Server] HTTP and Socket.IO listening on port ${port}`)
+    })
+
+    return server
+}

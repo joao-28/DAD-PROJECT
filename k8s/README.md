@@ -1,0 +1,219 @@
+# Kubernetes deployment
+
+Baseline deployment for the ESTG Kubernetes cluster (namespace `dad-group-36`):
+Laravel API, Socket.IO server, Vue SPA and a SQLite database on a
+PersistentVolumeClaim.
+
+Everything is reachable through a single host, so the SPA keeps using relative
+paths (`/api`, `/socket.io`) and no CORS configuration is needed:
+
+```
+http://web-dad-group-36-172.22.21.253.sslip.io
+```
+
+## 1. Prerequisites
+
+- ESTG VPN or school network (the cluster is on the private network
+  `172.22.21.253`; without VPN or the school network `kubectl` cannot connect).
+- `~/.kube/config` with the credentials received by email.
+- `kubectl` installed (`kubectl get pods` must answer).
+- Docker Desktop running.
+
+Check the connection:
+
+```sh
+kubectl get pods
+kubectl auth can-i --list
+```
+
+## 2. Registry
+
+The internal registry is `registry-172.22.21.115.sslip.io` and speaks plain
+HTTP, so Docker must be told it is an insecure registry.
+
+Docker Desktop -> Settings -> Docker Engine, add:
+
+```json
+"insecure-registries": ["registry-172.22.21.115.sslip.io"]
+```
+
+Then apply and restart. Verify with:
+
+```sh
+docker info --format '{{json .RegistryConfig.IndexConfigs}}'
+```
+
+## 3. Build and push the images
+
+Images are versioned: Kubernetes only pulls a new image when the tag changes.
+Bump the tag (`v1.0.0` -> `v1.0.1`, ...) on every redeploy and update the
+`image:` fields in the manifests.
+
+```powershell
+$REGISTRY = "registry-172.22.21.115.sslip.io/dad-group-36"
+$VERSION  = "v1.0.0"
+
+docker build -t "$REGISTRY/api:$VERSION" --platform linux/amd64 ./api
+docker build -t "$REGISTRY/ws:$VERSION" --platform linux/amd64 ./websockets
+docker build -t "$REGISTRY/web:$VERSION" --platform linux/amd64 ./frontend
+
+docker push "$REGISTRY/api:$VERSION"
+docker push "$REGISTRY/ws:$VERSION"
+docker push "$REGISTRY/web:$VERSION"
+```
+
+The frontend is built with relative URLs (`VITE_API_BASE_URL=/api`), which is
+the default in `frontend/Dockerfile`.
+
+## 4. Create the secret
+
+Generate an application key:
+
+```powershell
+cd api
+php artisan key:generate --show
+```
+
+Copy the example and fill in the key and host:
+
+```powershell
+Copy-Item k8s/01-secret.example k8s/01-secret.yaml
+```
+
+`k8s/01-secret.yaml` is git-ignored and must never be committed. Use the same
+host as the ingress rule in `APP_URL`.
+
+Alternatively create it directly:
+
+```sh
+kubectl -n dad-group-36 create secret generic dad-secrets \
+  --from-literal=APP_NAME="DAD Checkers" \
+  --from-literal=APP_ENV=production \
+  --from-literal=APP_DEBUG=false \
+  --from-literal=APP_KEY="base64:..." \
+  --from-literal=APP_URL="http://web-dad-group-36-172.22.21.253.sslip.io" \
+  --from-literal=LOG_CHANNEL=stderr \
+  --from-literal=LOG_LEVEL=info \
+  --from-literal=DB_CONNECTION=sqlite \
+  --from-literal=DB_DATABASE=/data/database.sqlite \
+  --from-literal=SESSION_DRIVER=database \
+  --from-literal=CACHE_STORE=database \
+  --from-literal=QUEUE_CONNECTION=database
+```
+
+## 5. Apply the manifests
+
+The namespace already exists and is provided by the course, so there is no
+namespace manifest. Apply the rest in this order:
+
+```sh
+kubectl apply -f k8s/01-secret.yaml
+kubectl apply -f k8s/02-pvc.yaml
+kubectl apply -f k8s/10-api.yaml
+kubectl apply -f k8s/20-websockets.yaml
+kubectl apply -f k8s/30-frontend.yaml
+kubectl apply -f k8s/40-ingress.yaml
+```
+
+`kubectl apply -f k8s/` also works: `01-secret.example` has no `.yaml`
+extension so it is not applied.
+
+Watch the rollout:
+
+```sh
+kubectl -n dad-group-36 get pods -w
+kubectl -n dad-group-36 rollout status deploy/dad-api
+kubectl -n dad-group-36 rollout status deploy/dad-websockets
+kubectl -n dad-group-36 rollout status deploy/dad-frontend
+```
+
+## 6. Database and seed
+
+The API entrypoint creates `/data/database.sqlite` on the PVC, runs
+`php artisan migrate --force` and seeds once per volume (`RUN_SEED=true`,
+guarded by the `/data/.seeded` marker). The seeder is idempotent
+(`firstOrCreate`), so it never duplicates users.
+
+Because the database lives on a PVC, data survives pod restarts and image
+updates. This is an improvement over the tutorial baseline, where the SQLite
+file lives inside the container filesystem.
+
+Default credentials:
+
+- `test@example.com` / `password`
+- 10 additional demo players, all with password `password`.
+
+Manual seed (safe to repeat):
+
+```sh
+kubectl -n dad-group-36 exec deploy/dad-api -- php artisan db:seed --force
+```
+
+## 7. Verify
+
+```sh
+kubectl -n dad-group-36 get pods,svc,ingress,pvc
+kubectl -n dad-group-36 logs deploy/dad-api --tail=100
+kubectl -n dad-group-36 logs deploy/dad-websockets --tail=100
+```
+
+From the browser (VPN or school network):
+
+1. Open `http://web-dad-group-36-172.22.21.253.sslip.io/`.
+2. Log in with `test@example.com` / `password` (R1).
+3. Open `http://web-dad-group-36-172.22.21.253.sslip.io/about` and send an
+   echo message (R2/R3).
+
+Quick API checks over HTTP:
+
+```sh
+curl http://web-dad-group-36-172.22.21.253.sslip.io/api/metadata
+curl -X POST http://web-dad-group-36-172.22.21.253.sslip.io/api/login \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"email":"test@example.com","password":"password"}'
+```
+
+## 8. Redeploying a new version
+
+```powershell
+$REGISTRY = "registry-172.22.21.115.sslip.io/dad-group-36"
+docker build -t "$REGISTRY/web:v1.0.1" --platform linux/amd64 ./frontend
+docker push "$REGISTRY/web:v1.0.1"
+```
+
+Update `image:` in the corresponding manifest and run
+`kubectl apply -f k8s/30-frontend.yaml`. Do not reuse tags: the node may keep a
+cached image with the same tag.
+
+## 9. Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `kubectl` cannot connect | VPN/school network; `~/.kube/config` |
+| `ImagePullBackOff` | Registry prefix and tag; `insecure-registries` in Docker Desktop; `kubectl -n dad-group-36 describe pod <pod>` |
+| `CrashLoopBackOff` (API) | `kubectl -n dad-group-36 logs deploy/dad-api`; usually `APP_KEY` or SQLite permissions |
+| Pod `Pending` | PVC not bound (`kubectl -n dad-group-36 get pvc`) |
+| 404 on `/api` | Ingress paths; `kubectl -n dad-group-36 describe ingress dad` |
+| WebSocket does not connect | Open the browser console; check the `/socket.io` path and the ingress |
+| SPA 404 on refresh | `frontend/nginx.conf` `try_files` fallback |
+| Changes not visible | Bump the image tag and re-apply the deployment |
+| `database is locked` | Keep `replicas: 1`; SQLite supports a single writer |
+
+If path-based routing on the `web-` host misbehaves, the tutorial pattern is
+three hosts (`web-`, `api-`, `ws-`). That requires a frontend rebuild with
+absolute URLs (`VITE_API_BASE_URL`, `VITE_SOCKET_URL`) and CORS enabled on the
+API, so it is only a fallback.
+
+## 10. Notes and limitations
+
+- SQLite requires `ReadWriteOnce` and a single API replica. This is a
+  deliberate trade-off for the intermediate submission. Moving to MySQL would
+  be the next step for the final delivery (the tutorials include an example).
+- The API runs on PHP's built-in server (`php artisan serve`), single-threaded.
+  It is enough for the evaluation workload; FrankenPHP or php-fpm + nginx would
+  be the production choice.
+- The WebSocket server keeps match state in memory, so a restart aborts live
+  matches. That will be handled when the game logic is implemented.
+- Containers run as their image default user (root for the API). Non-root
+  hardening is deferred; the API pod uses `fsGroup: 33` for the volume.

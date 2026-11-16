@@ -9,6 +9,8 @@ Online multiplayer **Checkers** platform — Distributed Applications Developmen
 ├── api/                ← Laravel REST API      (port 8000, SQLite)
 ├── frontend/           ← Vue 3 SPA             (port 5173)
 ├── websockets/         ← Node.js + Socket.IO   (port 3000)
+├── docker/             ← local gateway config (mirrors the ingress)
+├── k8s/                ← Kubernetes manifests and deployment guide
 └── docs/               ← project statement and game rules
 ```
 
@@ -48,6 +50,30 @@ npm run dev
 
 - App: http://localhost:5173
 - About page: http://localhost:5173/about
+
+The SPA calls relative paths (`/api` and `/socket.io`). In development, Vite proxies
+them to the API and WebSocket servers, so no CORS configuration or hardcoded URLs are
+needed.
+
+## Docker Compose (full stack)
+
+A local deployment that mirrors the Kubernetes routing:
+
+```sh
+docker compose up --build
+```
+
+- App: http://localhost:8080
+- API: http://localhost:8080/api/metadata
+- Health checks: `/health` on the WebSocket and frontend containers
+
+Requires `api/.env` with a valid `APP_KEY` (see the API setup above). The SQLite file
+is stored in the `dad-sqlite` volume and seeded once on first start.
+
+## Deploy to Kubernetes
+
+See [`k8s/README.md`](k8s/README.md) for build/push commands, secrets, manifests and
+verification steps.
 
 ## Notes
 

@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dad-frontend
+  namespace: dad-group-36
+  labels:
+    app: dad-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dad-frontend
+  template:
+    metadata:
+      labels:
+        app: dad-frontend
+    spec:
+      containers:
+        - name: frontend
+          # Internal ESTG registry (HTTP, no auth in the tutorials).
+          image: registry-172.22.21.115.sslip.io/dad-group-36/web:v1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dad-frontend
+  namespace: dad-group-36
+spec:
+  selector:
+    app: dad-frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

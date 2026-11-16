@@ -1,5 +1,13 @@
 /vendor/
 node_modules/
+dist/
+
+# Kubernetes secrets generated from the example file
+k8s/01-secret.yaml
+
+# Excel lock files created while the report is open
+~$*.xlsx
+
 npm-debug.log
 yarn-error.log
 

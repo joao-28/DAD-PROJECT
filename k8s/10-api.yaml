@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dad-api
+  namespace: dad-group-36
+  labels:
+    app: dad-api
+spec:
+  # SQLite does not support multiple writers. Keep exactly one replica.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dad-api
+  template:
+    metadata:
+      labels:
+        app: dad-api
+    spec:
+      securityContext:
+        fsGroup: 33
+      containers:
+        - name: api
+          # Internal ESTG registry (HTTP, no auth in the tutorials).
+          image: registry-172.22.21.115.sslip.io/dad-group-36/api:v1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - secretRef:
+                name: dad-secrets
+          env:
+            - name: RUN_MIGRATIONS
+              value: "true"
+            # Seeds once per volume: the entrypoint writes /data/.seeded after a
+            # successful seed. Required so the deployed platform has demo users.
+            - name: RUN_SEED
+              value: "true"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          startupProbe:
+            httpGet:
+              path: /api/metadata
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /api/metadata
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/metadata
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: dad-sqlite
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dad-api
+  namespace: dad-group-36
+spec:
+  selector:
+    app: dad-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

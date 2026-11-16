@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input'
 import { ref, onMounted, inject } from 'vue'
 
 const socket = inject('socket')
+const apiBaseURL = inject('apiBaseURL')
 const api = ref({})
 const apiErrorMessage = ref('')
 const received = ref('')
@@ -16,7 +17,7 @@ const sendMsg = () => {
 socket.on('echo', msg => received.value = msg)
 
 onMounted(async () => {
-    const url = 'http://localhost:8000/api/metadata'
+    const url = `${apiBaseURL}/metadata`
     try
     {
         const response = await fetch(url, {
