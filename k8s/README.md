@@ -202,7 +202,7 @@ cached image with the same tag.
 
 | Symptom | What to check |
 |---|---|
-| `kubectl` cannot connect | VPN/school network; `~/.kube/config`. The generic `eduvpn.ipleiria.pt` profile does not route `172.22.21.0/24`; use the ESTG server (`eduvpn.estgl.ipv.pt`) |
+| `kubectl` cannot connect | VPN/school network; `~/.kube/config`. Verified on 16 Nov 2026: the `eduvpn.ipleiria.pt` profile routes `172.27.0.0/19` but not `172.22.21.0/24`, so the cluster and registry are unreachable over it. Use the campus network, or ask the teacher which VPN profile to use |
 | `ImagePullBackOff` | Registry prefix and tag; `insecure-registries` in Docker Desktop; `kubectl -n dad-group-36 describe pod <pod>` |
 | `CrashLoopBackOff` (API) | `kubectl -n dad-group-36 logs deploy/dad-api`; usually `APP_KEY` or SQLite permissions |
 | Pod `Pending` | PVC not bound (`kubectl -n dad-group-36 get pvc`) |
