@@ -127,6 +127,18 @@ kubectl -n dad-group-36 rollout status deploy/dad-websockets
 kubectl -n dad-group-36 rollout status deploy/dad-frontend
 ```
 
+## 5.1 One-command deploy
+
+`scripts/deploy.ps1` checks connectivity, builds, pushes, applies the manifests,
+waits for the rollouts and smoke-tests the API:
+
+```powershell
+./scripts/deploy.ps1 -Version v1.0.0
+```
+
+Reuse already built images with `-SkipBuild`, or already pushed images with
+`-SkipPush`.
+
 ## 6. Database and seed
 
 The API entrypoint creates `/data/database.sqlite` on the PVC, runs
@@ -190,7 +202,7 @@ cached image with the same tag.
 
 | Symptom | What to check |
 |---|---|
-| `kubectl` cannot connect | VPN/school network; `~/.kube/config` |
+| `kubectl` cannot connect | VPN/school network; `~/.kube/config`. The generic `eduvpn.ipleiria.pt` profile does not route `172.22.21.0/24`; use the ESTG server (`eduvpn.estgl.ipv.pt`) |
 | `ImagePullBackOff` | Registry prefix and tag; `insecure-registries` in Docker Desktop; `kubectl -n dad-group-36 describe pod <pod>` |
 | `CrashLoopBackOff` (API) | `kubectl -n dad-group-36 logs deploy/dad-api`; usually `APP_KEY` or SQLite permissions |
 | Pod `Pending` | PVC not bound (`kubectl -n dad-group-36 get pvc`) |
