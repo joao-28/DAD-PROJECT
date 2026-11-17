@@ -42,8 +42,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Step "Checking registry $Registry"
-if (-not (Test-TcpPort -TargetHost 'registry-172.22.21.115.sslip.io' -Port 80)) {
-    Fail 'Registry is not reachable. Check the VPN and the Docker insecure-registries setting.'
+if (-not (Test-TcpPort -TargetHost 'registry-172.22.21.115.sslip.io' -Port 443)) {
+    Fail 'Registry is not reachable on 443. Check the VPN and the Docker insecure-registries setting.'
 }
 
 $images = @(

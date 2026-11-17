@@ -60,7 +60,7 @@ Bump the tag (`v1.0.0` -> `v1.0.1`, ...) on every redeploy and update the
 
 ```powershell
 $REGISTRY = "registry-172.22.21.115.sslip.io/dad-group-36"
-$VERSION  = "v1.0.0"
+$VERSION  = "v1.0.1"
 
 docker build -t "$REGISTRY/api:$VERSION" --platform linux/amd64 ./api
 docker build -t "$REGISTRY/ws:$VERSION" --platform linux/amd64 ./websockets
@@ -142,11 +142,28 @@ kubectl -n dad-group-36 rollout status deploy/dad-frontend
 waits for the rollouts and smoke-tests the API:
 
 ```powershell
-./scripts/deploy.ps1 -Version v1.0.0
+./scripts/deploy.ps1 -Version v1.0.1
 ```
 
 Reuse already built images with `-SkipBuild`, or already pushed images with
 `-SkipPush`.
+
+Tags currently running in `dad-group-36`:
+
+| Image | Tag |
+|---|---|
+| `api` | `v1.0.1` |
+| `ws` | `v1.0.0` |
+| `web` | `v1.0.0` |
+
+`v1.0.1` only adds a middleware (`ForceJsonResponse`) that forces JSON
+negotiation on `/api/*`, so a request without an `Accept` header returns `401`
+instead of `500`. To roll out a single service without touching the others:
+
+```powershell
+kubectl -n dad-group-36 set image deploy/dad-api api=registry-172.22.21.115.sslip.io/dad-group-36/api:v1.0.1
+kubectl -n dad-group-36 rollout status deploy/dad-api
+```
 
 ## 6. Database and seed
 

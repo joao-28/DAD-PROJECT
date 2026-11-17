@@ -1,0 +1,367 @@
+{
+  "info": {
+    "name": "DAD Checkers — Grupo 36 (cluster)",
+    "description": "Entrega intermédia. R1: POST /api/login devolve um token Bearer; GET /api/users/me e /api/users exigem esse token.\n\nImportar: Postman -> Import -> escolher este ficheiro.\n\nFluxo: correr primeiro 'Login (obter token)', no folder Auth. O token fica na variável de coleção {{token}} e todos os outros pedidos usam-no via Authorization: Bearer. O folder 'Fim' corre por último e revoga o token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://web-dad-group-36-172.22.21.253.sslip.io" },
+    { "key": "email", "value": "test@example.com" },
+    { "key": "password", "value": "password" },
+    { "key": "token", "value": "" },
+    { "key": "lastToken", "value": "" },
+    { "key": "userId", "value": "1" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Se ainda nao ha token, obtem um antes dos pedidos autenticados.",
+          "// Salta o proprio Login (evita ciclo) e o folder Fim (que testa a revogacao).",
+          "const name = pm.info.requestName;",
+          "const skip = name.indexOf('Login') !== -1 || name.indexOf('Logout') !== -1 || name.indexOf('revogado') !== -1;",
+          "const token = pm.collectionVariables.get('token');",
+          "",
+          "if (!token && !skip) {",
+          "    const baseUrl = pm.collectionVariables.get('baseUrl');",
+          "",
+          "    pm.sendRequest({",
+          "        url: baseUrl + '/api/login',",
+          "        method: 'POST',",
+          "        header: {",
+          "            'Content-Type': 'application/json',",
+          "            'Accept': 'application/json'",
+          "        },",
+          "        body: {",
+          "            mode: 'raw',",
+          "            raw: JSON.stringify({",
+          "                email: pm.collectionVariables.get('email'),",
+          "                password: pm.collectionVariables.get('password')",
+          "            })",
+          "        }",
+          "    }, function (error, response) {",
+          "        if (error) {",
+          "            console.error('Login automatico falhou: ' + error);",
+          "            return;",
+          "        }",
+          "        pm.collectionVariables.set('token', response.json().token);",
+          "        console.log('Token obtido automaticamente.');",
+          "    });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Publico",
+      "item": [
+        {
+          "name": "Metadata (sem token)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/metadata", "host": ["{{baseUrl}}"], "path": ["api", "metadata"] },
+            "description": "Endpoint publico que identifica a API. Bom teste para confirmar que o ingress encaminha /api para o Laravel."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('devolve name e version', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.property('name');",
+                  "    pm.expect(body).to.have.property('version');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth (R1)",
+      "item": [
+        {
+          "name": "Login (obter token)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/login", "host": ["{{baseUrl}}"], "path": ["api", "login"] },
+            "description": "R1. Valida as credenciais e devolve {token, token_type, user}. O script de testes guarda o token em {{token}}."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "",
+                  "const body = pm.response.json();",
+                  "",
+                  "pm.test('token devolvido', function () {",
+                  "    pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "});",
+                  "",
+                  "pm.test('token_type Bearer', function () {",
+                  "    pm.expect(body.token_type).to.eql('Bearer');",
+                  "});",
+                  "",
+                  "pm.collectionVariables.set('token', body.token);",
+                  "",
+                  "if (body.user && body.user.id) {",
+                  "    pm.collectionVariables.set('userId', body.user.id);",
+                  "}",
+                  "",
+                  "console.log('Token guardado em {{token}}: ' + body.token.slice(0, 12) + '...');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Utilizador autenticado (me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] },
+            "description": "R1. Devolve o utilizador dono do token, com todos os campos (id, name, email, timestamps)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('e o utilizador do token', function () {",
+                  "    pm.expect(pm.response.json().email).to.eql(pm.collectionVariables.get('email'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Users (protegido por auth:sanctum)",
+      "item": [
+        {
+          "name": "Listar utilizadores",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] },
+            "description": "Devolve {data: [...]} com name e email de cada utilizador (UserResource). 11 registos de demonstracao."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('lista com data[]', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body.data).to.be.an('array').and.not.empty;",
+                  "    pm.expect(body.data[0]).to.have.all.keys('name', 'email');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Detalhe do utilizador",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "{{userId}}"]
+            },
+            "description": "GET /api/users/{id}. Devolve {data: {name, email}}. Id inexistente devolve 404."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('objeto em data', function () {",
+                  "    pm.expect(pm.response.json().data).to.have.property('email');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Testes negativos (prova de que a auth funciona)",
+      "item": [
+        {
+          "name": "Sem token -> 401",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] },
+            "description": "Sem Authorization. Tem de devolver 401, nao 200. O header Accept: application/json e obrigatorio para o Laravel responder em JSON."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 Unauthorized', function () { pm.response.to.have.status(401); });",
+                  "pm.test('mensagem Unauthenticated', function () {",
+                  "    pm.expect(pm.response.json().message).to.eql('Unauthenticated.');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Credenciais invalidas -> 422",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Accept", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"password-errada\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": { "raw": "{{baseUrl}}/api/login", "host": ["{{baseUrl}}"], "path": ["api", "login"] },
+            "description": "ValidationException do Laravel: 422 com o campo email em errors."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable Entity', function () { pm.response.to.have.status(422); });",
+                  "pm.test('erro no campo email', function () {",
+                  "    pm.expect(pm.response.json().errors).to.have.property('email');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Utilizador inexistente -> 404",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/99999",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", "99999"]
+            },
+            "description": "Route model binding: 404 quando o id nao existe."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('404 Not Found', function () { pm.response.to.have.status(404); });"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fim (correr por ultimo)",
+      "item": [
+        {
+          "name": "Logout (revoga o token)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/logout", "host": ["{{baseUrl}}"], "path": ["api", "logout"] },
+            "description": "Revoga o token usado neste pedido. Guarda-o em {{lastToken}} para o teste seguinte provar que deixou de funcionar."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('lastToken', pm.collectionVariables.get('token'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.set('token', '');",
+                  "console.log('Token revogado. Continua guardado em {{lastToken}} para o teste seguinte.');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token revogado -> 401",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{lastToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{baseUrl}}/api/users/me", "host": ["{{baseUrl}}"], "path": ["api", "users", "me"] },
+            "description": "Usa de proposito o token que acabou de ser revogado. Tem de dar 401."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401 Unauthorized', function () { pm.response.to.have.status(401); });"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
