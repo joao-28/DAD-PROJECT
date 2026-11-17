@@ -28,8 +28,13 @@ kubectl auth can-i --list
 
 ## 2. Registry
 
-The internal registry is `registry-172.22.21.115.sslip.io` and speaks plain
-HTTP, so Docker must be told it is an insecure registry.
+The internal registry is `registry-172.22.21.115.sslip.io`.
+
+Verified on 16 Nov 2026: it serves **HTTPS on port 443 with a self-signed
+certificate**; port 80 refuses connections. The original tutorial (HTTP on
+port 80) is outdated. Because the certificate is not trusted by the machine and
+the registry is anonymous (no `WWW-Authenticate`), Docker must still be told it
+is insecure.
 
 Docker Desktop -> Settings -> Docker Engine, add:
 
@@ -42,6 +47,10 @@ Then apply and restart. Verify with:
 ```sh
 docker info --format '{{json .RegistryConfig.IndexConfigs}}'
 ```
+
+The entry must show `"Secure":false` for `registry-172.22.21.115.sslip.io`.
+Note that `RegistryConfig.InsecureRegistryCIDRs` only lists localhost ranges
+and is not a useful check.
 
 ## 3. Build and push the images
 
@@ -206,6 +215,7 @@ cached image with the same tag.
 | `ImagePullBackOff` | Registry prefix and tag; `insecure-registries` in Docker Desktop; `kubectl -n dad-group-36 describe pod <pod>` |
 | `CrashLoopBackOff` (API) | `kubectl -n dad-group-36 logs deploy/dad-api`; usually `APP_KEY` or SQLite permissions |
 | Pod `Pending` | PVC not bound (`kubectl -n dad-group-36 get pvc`) |
+| New API pod stuck in `ContainerCreating` after deleting the old one | Longhorn re-attaching the `ReadWriteOnce` volume: events show `Multi-Attach`/`volume ... is not ready for workloads`. It recovers on its own in a few minutes; do not panic-delete pods. Prefer `kubectl rollout restart deploy/dad-api`, which lets the new pod attach before the old one is gone |
 | 404 on `/api` | Ingress paths; `kubectl -n dad-group-36 describe ingress dad` |
 | WebSocket does not connect | Open the browser console; check the `/socket.io` path and the ingress |
 | SPA 404 on refresh | `frontend/nginx.conf` `try_files` fallback |
