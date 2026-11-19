@@ -18,6 +18,20 @@ spec:
       labels:
         app: dad-api
     spec:
+      # Operational workaround (19 Nov 2026): node dei-k3s-agent7-113 cannot mount
+      # Longhorn volumes (mount/mkfs fails with exit status 32), so the API pod stalls
+      # in ContainerCreating and the dad-api Service is left without endpoints.
+      # Excluding the node keeps the SQLite volume schedulable. Remove this block if
+      # the node's Longhorn mounts are repaired.
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - dei-k3s-agent7-113
       securityContext:
         fsGroup: 33
       containers:

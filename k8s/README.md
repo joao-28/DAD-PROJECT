@@ -232,7 +232,9 @@ cached image with the same tag.
 | `ImagePullBackOff` | Registry prefix and tag; `insecure-registries` in Docker Desktop; `kubectl -n dad-group-36 describe pod <pod>` |
 | `CrashLoopBackOff` (API) | `kubectl -n dad-group-36 logs deploy/dad-api`; usually `APP_KEY` or SQLite permissions |
 | Pod `Pending` | PVC not bound (`kubectl -n dad-group-36 get pvc`) |
-| New API pod stuck in `ContainerCreating` after deleting the old one | Longhorn re-attaching the `ReadWriteOnce` volume: events show `Multi-Attach`/`volume ... is not ready for workloads`. It recovers on its own in a few minutes; do not panic-delete pods. Prefer `kubectl rollout restart deploy/dad-api`, which lets the new pod attach before the old one is gone |
+| New API pod stuck in `ContainerCreating` after deleting the old one | Longhorn re-attaching the `ReadWriteOnce` volume: events show `Multi-Attach`/`volume ... is not ready for workloads`. It recovers on its own in a few minutes; do not panic-delete pods. Prefer `kubectl rollout restart deploy/dad-api` over deleting pods |
+| API pod stuck in `ContainerCreating` with `MountVolume.MountDevice failed ... mount failed: exit status 32` or `mke2fs ... is apparently in use by the system` | The node it landed on cannot mount Longhorn volumes. Verified on 19 Nov 2026 on `dei-k3s-agent7-113`; recreating the PVC did not help, which proves it is node-level. Check the node with `kubectl -n dad-group-36 get pods -o wide`; `k8s/10-api.yaml` excludes that node with a `nodeAffinity` rule. Remove the rule once the node's Longhorn mounts are repaired |
+| `/api/*` returns `200` with `Content-Type: text/html`, or `POST /api/login` returns `405` | The `dad-api` Service has no endpoints, so Traefik falls back to the `/` rule and Nginx serves the SPA. Confirm with `kubectl -n dad-group-36 get endpoints dad-api`; always check the `Content-Type`, not just the status code |
 | 404 on `/api` | Ingress paths; `kubectl -n dad-group-36 describe ingress dad` |
 | WebSocket does not connect | Open the browser console; check the `/socket.io` path and the ingress |
 | SPA 404 on refresh | `frontend/nginx.conf` `try_files` fallback |
