@@ -14,10 +14,18 @@
           The game board and matchmaking will live here.
         </p>
 
-        <div class="flex justify-center pb-4">
-          <RouterLink :to="{name:'about'}">
-            <Button variant="secondary">About the project</Button>
-          </RouterLink>
+        <div class="flex flex-col items-center gap-3 pb-4">
+          <Button as-child>
+            <RouterLink :to="{ name: 'singleplayer' }">
+              Singleplayer
+            </RouterLink>
+          </Button>
+
+          <Button as-child variant="secondary">
+            <RouterLink :to="{ name: 'about' }">
+              About the project
+            </RouterLink>
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -26,6 +34,7 @@
 
 <script setup>
 import { Button } from '@/components/ui/button'
+import { RouterLink } from 'vue-router'
 import {
   Card,
   CardContent,
