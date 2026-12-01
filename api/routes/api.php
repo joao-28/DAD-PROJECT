@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UserController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login']);
 
@@ -14,13 +14,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
 
     Route::apiResources([
-        'users' => UserController::class
+        'users' => UserController::class,
     ]);
 });
 
 Route::get('metadata', function () {
     return [
-        "name" => "DAD Checkers API",
-        "version" => "0.0.1"
+        'name' => 'DAD Checkers API',
+        'version' => '0.0.1',
     ];
 });
