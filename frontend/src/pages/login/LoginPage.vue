@@ -62,6 +62,8 @@ const formData = ref({
     password: 'password'
 })
 
+// FIXME : router.push('/') acontece sem esperar que o login termine. Uma implementação mais segura seria aguardar o resultado
+
 const handleSubmit = async () => {
     toast.promise(authStore.login(formData.value), {
         loading: 'Calling API',
