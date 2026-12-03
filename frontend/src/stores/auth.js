@@ -13,8 +13,10 @@ export const useAuthStore = defineStore('auth', () => {
   const login = async (credentials) => {
     await apiStore.postLogin(credentials)
     const response = await apiStore.getAuthUser()
-    currentUser.value = response.data
-    return response.data
+    // API single resources are wrapped in Laravel's `data` envelope.
+    const user = response.data.data ?? response.data
+    currentUser.value = user
+    return user
   }
 
   const logout = async () => {
