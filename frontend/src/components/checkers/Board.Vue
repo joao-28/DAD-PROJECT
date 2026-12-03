@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { generateBoard } from '@/lib/gameLogic'
+import { generateBoard } from '@/lib/gamelogic'
 
 const props = defineProps({
   playerColor: {
