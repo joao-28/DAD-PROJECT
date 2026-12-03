@@ -28,7 +28,7 @@ class TournamentResource extends JsonResource
             'payout_scheme' => $this->payout_scheme,
             'participants_count' => $this->whenCounted('participants'),
             'participants' => TournamentParticipantResource::collection($this->whenLoaded('participants')),
-            'created_by' => $this->whenLoaded('creator', fn () => UserResource::make($this->creator)),
+            'created_by' => $this->whenLoaded('creator', fn () => $this->creator !== null ? UserResource::make($this->creator) : null),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

@@ -1,0 +1,185 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreTournamentRequest;
+use App\Http\Requests\UpdateTournamentRequest;
+use App\Http\Resources\TournamentParticipantResource;
+use App\Http\Resources\TournamentResource;
+use App\Models\Tournament;
+use App\Models\TournamentParticipant;
+use App\Services\WalletService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+
+class TournamentController extends Controller
+{
+    public function __construct(
+        private readonly WalletService $wallets,
+    ) {}
+
+    public function index(Request $request)
+    {
+        $query = Tournament::query()
+            ->withCount('participants')
+            ->orderByDesc('starts_at');
+
+        foreach (['status', 'format', 'time_control'] as $filter) {
+            if ($request->filled($filter)) {
+                $query->where($filter, (string) $request->string($filter));
+            }
+        }
+
+        return TournamentResource::collection($query->paginate(20));
+    }
+
+    public function store(StoreTournamentRequest $request)
+    {
+        Gate::authorize('create', Tournament::class);
+
+        $data = $request->validated();
+        $data['created_by'] = $request->user()->id;
+        $data['status'] = $data['status'] ?? 'draft';
+        $data['prize_pool'] = 0;
+
+        $tournament = Tournament::query()->create($data);
+
+        return (new TournamentResource($tournament->load('creator')))
+            ->response()
+            ->setStatusCode(201);
+    }
+
+    public function show(Tournament $tournament)
+    {
+        return new TournamentResource(
+            $tournament->load(['participants.user', 'creator'])->loadCount('participants'),
+        );
+    }
+
+    public function update(UpdateTournamentRequest $request, Tournament $tournament)
+    {
+        Gate::authorize('update', $tournament);
+
+        $tournament->update($request->validated());
+
+        return new TournamentResource($tournament->fresh(['creator'])->loadCount('participants'));
+    }
+
+    public function destroy(Tournament $tournament)
+    {
+        Gate::authorize('delete', $tournament);
+
+        $tournament->delete();
+
+        return response()->noContent();
+    }
+
+    public function register(Request $request, Tournament $tournament)
+    {
+        Gate::authorize('register', $tournament);
+
+        $user = $request->user();
+
+        if ($tournament->status !== 'registration') {
+            throw ValidationException::withMessages([
+                'tournament' => ['Registration is not open for this tournament.'],
+            ]);
+        }
+
+        if ($tournament->starts_at !== null && $tournament->starts_at->isPast()) {
+            throw ValidationException::withMessages([
+                'tournament' => ['This tournament has already started.'],
+            ]);
+        }
+
+        if ($tournament->participants()->count() >= $tournament->max_players) {
+            throw ValidationException::withMessages([
+                'tournament' => ['This tournament is full.'],
+            ]);
+        }
+
+        if ($tournament->min_rating !== null && $user->rating < $tournament->min_rating) {
+            throw ValidationException::withMessages([
+                'tournament' => ['Your rating is below the minimum for this tournament.'],
+            ]);
+        }
+
+        if ($tournament->max_rating !== null && $user->rating > $tournament->max_rating) {
+            throw ValidationException::withMessages([
+                'tournament' => ['Your rating is above the maximum for this tournament.'],
+            ]);
+        }
+
+        if ($tournament->participants()->where('user_id', $user->id)->exists()) {
+            throw ValidationException::withMessages([
+                'tournament' => ['You are already registered for this tournament.'],
+            ]);
+        }
+
+        $participant = DB::transaction(function () use ($tournament, $user): TournamentParticipant {
+            if ($tournament->entry_fee > 0) {
+                $this->wallets->debit(
+                    $user,
+                    (int) $tournament->entry_fee,
+                    'entry_fee',
+                    'Tournament entry fee',
+                    ['tournament_id' => $tournament->id],
+                );
+            }
+
+            $participant = $tournament->participants()->create([
+                'user_id' => $user->id,
+                'seed' => $tournament->participants()->count() + 1,
+                'status' => 'registered',
+                'prize' => 0,
+                'registered_at' => now(),
+            ]);
+
+            $tournament->increment('prize_pool', (int) $tournament->entry_fee);
+
+            return $participant;
+        });
+
+        return (new TournamentParticipantResource($participant->load(['user', 'tournament'])))
+            ->response()
+            ->setStatusCode(201);
+    }
+
+    public function unregister(Request $request, Tournament $tournament)
+    {
+        $user = $request->user();
+        $participant = $tournament->participants()->where('user_id', $user->id)->first();
+
+        if ($participant === null) {
+            abort(404, 'You are not registered for this tournament.');
+        }
+
+        if ($tournament->status !== 'registration') {
+            throw ValidationException::withMessages([
+                'tournament' => ['You can no longer leave this tournament.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($tournament, $participant, $user): void {
+            if ($tournament->entry_fee > 0) {
+                $this->wallets->credit(
+                    $user,
+                    (int) $tournament->entry_fee,
+                    'refund',
+                    'Tournament entry fee refund',
+                    ['tournament_id' => $tournament->id],
+                );
+            }
+
+            $participant->delete();
+
+            $tournament->update([
+                'prize_pool' => max(0, (int) $tournament->prize_pool - (int) $tournament->entry_fee),
+            ]);
+        });
+
+        return response()->noContent();
+    }
+}

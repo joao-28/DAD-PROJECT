@@ -43,5 +43,7 @@ class DatabaseSeeder extends Seeder
 
         // Keep the demo account usable as the platform administrator on existing volumes.
         User::where('email', 'test@example.com')->update(['role' => 'admin']);
+
+        $this->call(DomainSeeder::class);
     }
 }

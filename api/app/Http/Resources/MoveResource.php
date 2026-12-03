@@ -15,7 +15,7 @@ class MoveResource extends JsonResource
         return [
             'id' => $this->id,
             'number' => (int) $this->number,
-            'player' => $this->whenLoaded('player', fn () => UserResource::make($this->player)),
+            'player' => $this->whenLoaded('player', fn () => $this->player !== null ? UserResource::make($this->player) : null),
             'from' => $this->from_square,
             'to' => $this->to_square,
             'path' => $this->path,

@@ -40,5 +40,5 @@ test('the authenticated user endpoint returns the current user', function () {
     $this->actingAs($user, 'sanctum')
         ->getJson('/api/users/me')
         ->assertOk()
-        ->assertJsonPath('id', $user->id);
+        ->assertJsonPath('data.id', $user->id);
 });

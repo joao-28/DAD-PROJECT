@@ -22,7 +22,7 @@ class UserResource extends JsonResource
             'rating' => $this->rating !== null ? (int) $this->rating : null,
             'rating_deviation' => $this->rating_deviation !== null ? (int) $this->rating_deviation : null,
             'is_provisional' => $this->rating_deviation === null || (int) $this->rating_deviation > 110,
-            'wallet' => $this->whenLoaded('wallet', fn () => WalletResource::make($this->wallet)),
+            'wallet' => $this->whenLoaded('wallet', fn () => $this->wallet !== null ? WalletResource::make($this->wallet) : null),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

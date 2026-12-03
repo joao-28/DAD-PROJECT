@@ -24,6 +24,7 @@ class UpdateUserRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($this->route('user')),
             ],
             'password' => ['sometimes', 'string', 'min:3'],
+            'role' => ['sometimes', Rule::in(['player', 'admin'])],
         ];
     }
 }

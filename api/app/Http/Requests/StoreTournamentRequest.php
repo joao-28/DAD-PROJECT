@@ -27,6 +27,7 @@ class StoreTournamentRequest extends FormRequest
             'max_rating' => ['nullable', 'integer', 'min:0', 'max:4000'],
             'entry_fee' => ['required', 'integer', 'min:0', 'max:1000000'],
             'max_players' => ['required', 'integer', 'min:2', 'max:64'],
+            'status' => ['sometimes', Rule::in(['draft', 'registration', 'running', 'finished', 'cancelled'])],
             'starts_at' => ['required', 'date', 'after:now'],
             'payout_scheme' => ['required', 'array', 'min:1'],
             'payout_scheme.*' => ['numeric', 'min:0', 'max:100'],

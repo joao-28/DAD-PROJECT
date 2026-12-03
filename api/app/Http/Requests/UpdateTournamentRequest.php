@@ -32,6 +32,7 @@ class UpdateTournamentRequest extends FormRequest
             'max_rating' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:4000'],
             'entry_fee' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             'max_players' => ['sometimes', 'integer', 'min:2', 'max:64'],
+            'status' => ['sometimes', Rule::in(['draft', 'registration', 'running', 'finished', 'cancelled'])],
             'starts_at' => ['sometimes', 'date', 'after:now'],
             'payout_scheme' => ['sometimes', 'array', 'min:1'],
             'payout_scheme.*' => ['numeric', 'min:0', 'max:100'],

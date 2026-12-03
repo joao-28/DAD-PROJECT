@@ -15,7 +15,7 @@ class TournamentParticipantResource extends JsonResource
         return [
             'id' => $this->id,
             'tournament' => $this->whenLoaded('tournament', fn () => TournamentResource::make($this->tournament)),
-            'user' => $this->whenLoaded('user', fn () => UserResource::make($this->user)),
+            'user' => $this->whenLoaded('user', fn () => $this->user !== null ? UserResource::make($this->user) : null),
             'seed' => $this->seed !== null ? (int) $this->seed : null,
             'status' => $this->status,
             'placement' => $this->placement !== null ? (int) $this->placement : null,
