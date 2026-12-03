@@ -5,6 +5,8 @@ import LoginPage from '@/pages/login/LoginPage.vue'
 import SinglePlayerPage from '@/pages/singleplayer/SinglePlayerPage.vue'
 import ComingSoonPage from '@/pages/ComingSoonPage.vue'
 import GamePage from '@/pages/game/GamePage.vue'
+import RankingPage from '@/pages/ranking/RankingPage.vue'
+import AssistPage from '@/pages/assist/AssistPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -37,12 +39,12 @@ const router = createRouter({
     { 
       path: '/assistir', 
       name: 'assistir', 
-      component: ComingSoonPage 
+      component: AssistPage 
     },
     { 
       path: '/ranking', 
       name: 'ranking', 
-      component: ComingSoonPage 
+      component: RankingPage 
     },
     { 
       path: '/carteira', 
