@@ -28,6 +28,14 @@ spec:
               value: "3000"
             - name: CORS_ORIGIN
               value: "*"
+            # Internal API used to settle finished games.
+            - name: API_URL
+              value: "http://dad-api:8000/api"
+            - name: INTERNAL_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: dad-secrets
+                  key: INTERNAL_API_TOKEN
           startupProbe:
             httpGet:
               path: /health

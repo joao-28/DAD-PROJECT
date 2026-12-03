@@ -92,6 +92,13 @@ Copy-Item k8s/01-secret.example k8s/01-secret.yaml
 `k8s/01-secret.yaml` is git-ignored and must never be committed. Use the same
 host as the ingress rule in `APP_URL`.
 
+`INTERNAL_API_TOKEN` is the shared secret between the API and the WebSocket
+service: the Node server sends it in the `X-Internal-Token` header when it
+reports a finished game to `POST /api/internal/games/{id}/finish`. Use any long
+random string (for example `-join ((1..64) | % { '{0:x}' -f (Get-Random -Maximum 16) })`
+in PowerShell) and keep it identical on both deployments. `PAYMENT_GATEWAY_URL`
+can stay empty to use the local payment simulator.
+
 Alternatively create it directly:
 
 ```sh
@@ -107,7 +114,8 @@ kubectl -n dad-group-36 create secret generic dad-secrets \
   --from-literal=DB_DATABASE=/data/database.sqlite \
   --from-literal=SESSION_DRIVER=database \
   --from-literal=CACHE_STORE=database \
-  --from-literal=QUEUE_CONNECTION=database
+  --from-literal=QUEUE_CONNECTION=database \
+  --from-literal=INTERNAL_API_TOKEN="<random-token>"
 ```
 
 ## 5. Apply the manifests
