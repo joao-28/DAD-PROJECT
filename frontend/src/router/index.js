@@ -3,6 +3,10 @@ import HomePage from '@/pages/home/HomePage.vue'
 import AboutPage from '@/pages/about/AboutPage.vue'
 import LoginPage from '@/pages/login/LoginPage.vue'
 import SinglePlayerPage from '@/pages/singleplayer/SinglePlayerPage.vue'
+import ComingSoonPage from '@/pages/ComingSoonPage.vue'
+import GamePage from '@/pages/game/GamePage.vue'
+import RankingPage from '@/pages/ranking/RankingPage.vue'
+import AssistPage from '@/pages/assist/AssistPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -26,6 +30,31 @@ const router = createRouter({
       path: '/singleplayer',
       name: 'singleplayer',
       component: SinglePlayerPage,
+    },
+    { 
+      path: '/torneios', 
+      name: 'torneios', 
+      component: ComingSoonPage 
+    },
+    { 
+      path: '/assistir', 
+      name: 'assistir', 
+      component: AssistPage 
+    },
+    { 
+      path: '/ranking', 
+      name: 'ranking', 
+      component: RankingPage 
+    },
+    { 
+      path: '/carteira', 
+      name: 'carteira', 
+      component: ComingSoonPage 
+    },
+    { 
+      path: '/partida', 
+      name: 'partida', 
+      component: GamePage 
     },
   ],
 })
