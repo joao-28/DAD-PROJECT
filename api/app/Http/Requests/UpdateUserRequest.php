@@ -21,9 +21,10 @@ class UpdateUserRequest extends FormRequest
                 'string',
                 'email',
                 'max:255',
-                Rule::unique('users')->ignore($this->id) //WARNING: this instead of $this->user()->id is used because the user is not authenticated when updating a user, so we cannot use $this->user()->id to get the authenticated user's id. Instead, we use $this->id to get the id of the user being updated from the route parameter.
+                Rule::unique('users', 'email')->ignore($this->route('user')),
             ],
             'password' => ['sometimes', 'string', 'min:3'],
+            'role' => ['sometimes', Rule::in(['player', 'admin'])],
         ];
     }
 }

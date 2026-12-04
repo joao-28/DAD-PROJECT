@@ -21,24 +21,29 @@ class DatabaseSeeder extends Seeder
     public function run(): void
     {
         $users = [
-            ['name' => 'Test User', 'email' => 'test@example.com'],
-            ['name' => 'Ana Silva', 'email' => 'ana.silva@example.com'],
-            ['name' => 'Bruno Costa', 'email' => 'bruno.costa@example.com'],
-            ['name' => 'Carla Ferreira', 'email' => 'carla.ferreira@example.com'],
-            ['name' => 'Diogo Santos', 'email' => 'diogo.santos@example.com'],
-            ['name' => 'Elena Rodrigues', 'email' => 'elena.rodrigues@example.com'],
-            ['name' => 'Filipe Almeida', 'email' => 'filipe.almeida@example.com'],
-            ['name' => 'Gabriela Pinto', 'email' => 'gabriela.pinto@example.com'],
-            ['name' => 'Hugo Marques', 'email' => 'hugo.marques@example.com'],
-            ['name' => 'Ines Carvalho', 'email' => 'ines.carvalho@example.com'],
-            ['name' => 'Joao Pereira', 'email' => 'joao.pereira@example.com'],
+            ['name' => 'Test User', 'email' => 'test@example.com', 'role' => 'admin'],
+            ['name' => 'Ana Silva', 'email' => 'ana.silva@example.com', 'role' => 'player'],
+            ['name' => 'Bruno Costa', 'email' => 'bruno.costa@example.com', 'role' => 'player'],
+            ['name' => 'Carla Ferreira', 'email' => 'carla.ferreira@example.com', 'role' => 'player'],
+            ['name' => 'Diogo Santos', 'email' => 'diogo.santos@example.com', 'role' => 'player'],
+            ['name' => 'Elena Rodrigues', 'email' => 'elena.rodrigues@example.com', 'role' => 'player'],
+            ['name' => 'Filipe Almeida', 'email' => 'filipe.almeida@example.com', 'role' => 'player'],
+            ['name' => 'Gabriela Pinto', 'email' => 'gabriela.pinto@example.com', 'role' => 'player'],
+            ['name' => 'Hugo Marques', 'email' => 'hugo.marques@example.com', 'role' => 'player'],
+            ['name' => 'Ines Carvalho', 'email' => 'ines.carvalho@example.com', 'role' => 'player'],
+            ['name' => 'Joao Pereira', 'email' => 'joao.pereira@example.com', 'role' => 'player'],
         ];
 
         foreach ($users as $user) {
             User::firstOrCreate(
                 ['email' => $user['email']],
-                ['name' => $user['name'], 'password' => 'password'],
+                ['name' => $user['name'], 'password' => 'password', 'role' => $user['role']],
             );
         }
+
+        // Keep the demo account usable as the platform administrator on existing volumes.
+        User::where('email', 'test@example.com')->update(['role' => 'admin']);
+
+        $this->call(DomainSeeder::class);
     }
 }

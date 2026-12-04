@@ -1,26 +1,60 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\GameController;
+use App\Http\Controllers\InternalGameController;
+use App\Http\Controllers\LadderController;
+use App\Http\Controllers\PlatformSettingController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RatingHistoryController;
+use App\Http\Controllers\TournamentController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\WalletController;
+use Illuminate\Support\Facades\Route;
 
-Route::post('/login', [AuthController::class, 'login']);
+Route::get('metadata', fn () => [
+    'name' => 'DAD Checkers API',
+    'version' => '0.1.0',
+]);
+
+Route::post('register', [AuthController::class, 'register']);
+Route::post('login', [AuthController::class, 'login']);
+
+Route::get('settings', [PlatformSettingController::class, 'show']);
+Route::get('ladder', [LadderController::class, 'index']);
+Route::get('rating-history', [RatingHistoryController::class, 'index']);
+Route::get('tournaments', [TournamentController::class, 'index']);
+Route::get('tournaments/{tournament}', [TournamentController::class, 'show']);
+Route::get('games/{game}', [GameController::class, 'show']);
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('/users/me', function (Request $request) {
-        return $request->user();
-    });
+    Route::get('users/me', [ProfileController::class, 'show']);
+    Route::patch('users/me', [ProfileController::class, 'update']);
     Route::post('logout', [AuthController::class, 'logout']);
 
-    Route::apiResources([
-        'users' => UserController::class
-    ]);
+    Route::get('games', [GameController::class, 'index']);
+    Route::post('games', [GameController::class, 'store']);
+    Route::get('games/{game}/moves', [GameController::class, 'moves']);
+    Route::post('games/{game}/moves', [GameController::class, 'storeMove']);
+    Route::post('games/{game}/actions', [GameController::class, 'action']);
+
+    Route::get('wallet', [WalletController::class, 'show']);
+    Route::get('wallet/transactions', [WalletController::class, 'transactions']);
+    Route::post('wallet/deposit', [WalletController::class, 'deposit']);
+    Route::post('wallet/withdraw', [WalletController::class, 'withdraw']);
+
+    Route::match(['put', 'patch'], 'settings', [PlatformSettingController::class, 'update']);
+
+    Route::post('tournaments', [TournamentController::class, 'store']);
+    Route::match(['put', 'patch'], 'tournaments/{tournament}', [TournamentController::class, 'update']);
+    Route::delete('tournaments/{tournament}', [TournamentController::class, 'destroy']);
+    Route::post('tournaments/{tournament}/register', [TournamentController::class, 'register']);
+    Route::delete('tournaments/{tournament}/register', [TournamentController::class, 'unregister']);
+
+    Route::apiResource('users', UserController::class);
 });
 
-Route::get('metadata', function () {
-    return [
-        "name" => "DAD Checkers API",
-        "version" => "0.0.1"
-    ];
-});
+Route::middleware('internal')->post(
+    'internal/games/{game}/finish',
+    [InternalGameController::class, 'finish'],
+);
