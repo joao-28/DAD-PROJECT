@@ -18,7 +18,7 @@ const startGame = () => {
     <section v-if="!gameStarted" class="text-center">
       <h1 class="text-3xl font-bold">Singleplayer</h1>
 
-      <p class="mt-3 text-gray-600">
+      <p class="mt-3 text-muted-foreground">
         Escolhe a cor das tuas peças.
       </p>
 
@@ -28,15 +28,15 @@ const startGame = () => {
           class="w-36 p-6 border-2 rounded-xl"
           :class="
             playerColor === 'white'
-              ? 'border-emerald-600 bg-emerald-50'
-              : 'border-gray-300'
+              ? 'border-primary bg-secondary'
+              : 'border-border'
           "
           :aria-pressed="playerColor === 'white'"
           @click="playerColor = 'white'"
         >
           <span
             class="block w-12 h-12 mx-auto mb-3 rounded-full
-                   bg-white border-2 border-gray-400 shadow"
+                   bg-card border-2 border-border shadow"
             aria-hidden="true"
           ></span>
 
@@ -48,15 +48,15 @@ const startGame = () => {
           class="w-36 p-6 border-2 rounded-xl"
           :class="
             playerColor === 'black'
-              ? 'border-emerald-600 bg-emerald-50'
-              : 'border-gray-300'
+              ? 'border-primary bg-secondary'
+              : 'border-border'
           "
           :aria-pressed="playerColor === 'black'"
           @click="playerColor = 'black'"
         >
           <span
             class="block w-12 h-12 mx-auto mb-3 rounded-full
-                   bg-gray-800 border-2 border-gray-950 shadow"
+                   bg-[#26351F] border-2 border-[#172012] shadow"
             aria-hidden="true"
           ></span>
 
@@ -64,7 +64,7 @@ const startGame = () => {
         </button>
       </div>
 
-      <p class="mb-5 text-gray-600">
+      <p class="mb-5 text-muted-foreground">
         As brancas jogam primeiro.
       </p>
 

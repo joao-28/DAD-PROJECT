@@ -53,7 +53,7 @@ const displayOrder = computed(() => {
   width: 100%;
   max-width: 560px;
   margin: 20px auto;
-  border: 6px solid #26211B;
+  border: 6px solid #2F4A22;
 }
 
 .board-row {
@@ -68,11 +68,11 @@ const displayOrder = computed(() => {
 }
 
 .dark-square {
-  background: #6B4A1F;
+  background: #5F8F45;
 }
 
 .light-square {
-  background: #EBCB78;
+  background: #E8F2D8;
 }
 
 .piece {
@@ -86,14 +86,14 @@ const displayOrder = computed(() => {
 }
 
 .white {
-  background: #F6EBD0;
-  border: 3px solid #C9B58A;
-  color: #111827;
+  background: #F8FCF4;
+  border: 3px solid #B9CFA6;
+  color: #1F2A1B;
 }
 
 .black {
-  background: #26211B;
-  border: 3px solid #0D0B09;
+  background: #26351F;
+  border: 3px solid #172012;
   color: white;
 }
 </style>

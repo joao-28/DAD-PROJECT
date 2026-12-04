@@ -41,7 +41,7 @@ const me = computed(() => players.value[myIndex.value])
 
     <FilterTabs v-model="mode" :options="modes" />
 
-    <section class="rounded-xl border bg-white p-5">
+    <section class="rounded-xl border bg-card p-5">
       <h2 class="mb-2 text-base font-bold">Top {{ players.length }} · {{ mode }}</h2>
 
       <div class="overflow-x-auto">

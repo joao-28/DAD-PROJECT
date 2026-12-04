@@ -28,7 +28,7 @@ const visibleMatches = computed(() =>
     <article
       v-for="match in visibleMatches"
       :key="match.id"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-5"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-5"
     >
       <div>
         <h2 class="font-bold">{{ match.players }}</h2>

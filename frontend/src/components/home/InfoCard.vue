@@ -6,7 +6,7 @@ defineProps({
 </script>
 
 <template>
-  <section class="rounded-xl border bg-white p-5">
+  <section class="rounded-xl border bg-card p-5">
     <h2 class="mb-2 text-base font-bold">{{ title }}</h2>
     <div
       v-for="row in rows"

@@ -25,17 +25,17 @@ const moves = [
     </div>
 
     <aside class="flex max-w-[360px] flex-[1_1_300px] flex-col gap-4">
-      <section class="rounded-xl border bg-white p-5">
+      <section class="rounded-xl border bg-card p-5">
         <h2 class="mb-2 text-base font-bold">Partida ranked</h2>
         <p class="text-sm text-muted-foreground">
-          Entrada 5 DC · Prémio 9 DC · 37 a assistir
+          Entrada 5 Ð · Prémio 9 Ð · 37 a assistir
         </p>
       </section>
 
       <div
         v-if="mandatoryCapture"
         role="status"
-        class="rounded-xl border border-[#E5B94F] bg-[#FFF3D6] px-4 py-3.5 text-sm font-semibold"
+        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
       >
         Captura obrigatória: {{ mandatoryCapture }}
       </div>

@@ -1,10 +1,12 @@
 <script setup>
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
+import logo from '@/assets/checkers-icon.png'
 
 const authStore = useAuthStore()
+const route = useRoute()
 
 const links = [
   { label: 'Jogar', to: '/' },
@@ -13,6 +15,9 @@ const links = [
   { label: 'Ranking', to: '/ranking' },
   { label: 'Carteira', to: '/carteira' },
 ]
+
+const isActive = (to) =>
+  to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(`${to}/`)
 
 const logout = () => {
   toast.promise(authStore.logout(), {
@@ -24,33 +29,74 @@ const logout = () => {
 </script>
 
 <template>
-  <header class="flex flex-wrap items-center justify-between gap-3 border-b px-10 py-3.5">
-    <RouterLink to="/" class="text-xl font-extrabold">
-      Damas<span class="text-[#B8740A]">.</span>PT
-    </RouterLink>
+  <div class="border-b border-border bg-[#4F7A35]">
+    <header
+      class="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-5 sm:px-10"
+    >
+      <div class="flex shrink-0 items-center gap-3">
+        <RouterLink to="/" class="flex items-center gap-3" aria-label="Página inicial">
+          <img
+            :src="logo"
+            alt=""
+            class="h-12 w-12 rounded-full object-cover ring-4 ring-white shadow-sm sm:h-14 sm:w-14"
+          />
+          <span class="text-2xl font-extrabold tracking-tight text-white">Damas</span>
+        </RouterLink>
 
-    <nav class="flex flex-wrap gap-7 text-[15px]">
-      <RouterLink
-        v-for="link in links"
-        :key="link.to"
-        :to="link.to"
-        class="text-muted-foreground hover:text-foreground"
-        exact-active-class="font-bold !text-foreground"
+        <span
+          v-if="!authStore.isLoggedIn"
+          class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary"
+          title="A jogar como anónimo"
+        >
+          Guest
+        </span>
+      </div>
+
+      <nav
+        class="order-3 flex w-full flex-wrap justify-center gap-x-1 gap-y-1 text-[15px] sm:order-2 sm:w-auto sm:justify-start"
       >
-        {{ link.label }}
-      </RouterLink>
-    </nav>
+        <RouterLink
+          v-for="link in links"
+          :key="link.to"
+          :to="link.to"
+          class="rounded-md px-3 py-1.5 transition-colors"
+          :class="
+            isActive(link.to)
+              ? 'bg-[#3F6630] font-bold text-white'
+              : 'font-semibold text-white hover:bg-[#3F6630]'
+          "
+        >
+          {{ link.label }}
+        </RouterLink>
+      </nav>
 
-    <div class="flex items-center gap-4 text-sm">
-      <template v-if="authStore.isLoggedIn">
-        <span class="text-muted-foreground">Saldo <b class="text-foreground">120 DC</b></span>
-        <Button variant="outline" @click="logout">
-          {{ authStore.currentUser?.name }} · Sair
+      <div class="order-2 flex items-center gap-3 text-sm sm:order-3">
+        <template v-if="authStore.isLoggedIn">
+          <span
+            class="inline-flex items-center gap-2 rounded-md border border-primary/25 bg-secondary px-4 py-2 font-medium text-primary"
+          >
+            Saldo <b>{{ authStore.currentUser?.wallet?.balance ?? 0 }} Ð</b>
+          </span>
+          <Button variant="outline" class="cursor-pointer" @click="logout">
+            {{ authStore.currentUser?.name }} · Sair
+          </Button>
+        </template>
+        <Button v-else as-child variant="outline" class="cursor-pointer">
+          <RouterLink to="/login">Entrar</RouterLink>
         </Button>
-      </template>
-      <Button v-else as-child variant="outline">
-        <RouterLink to="/login">Entrar</RouterLink>
-      </Button>
-    </div>
-  </header>
+
+        <RouterLink
+          to="/about"
+          class="rounded-md px-3 py-1.5 transition-colors"
+          :class="
+            isActive('/about')
+              ? 'bg-[#3F6630] font-bold text-white'
+              : 'font-semibold text-white hover:bg-[#3F6630] hover:text-white'
+          "
+        >
+          Sobre
+        </RouterLink>
+      </div>
+    </header>
+  </div>
 </template>

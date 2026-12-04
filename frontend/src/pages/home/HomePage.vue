@@ -12,9 +12,9 @@ const liveGames = [
 ]
 
 const tournaments = [
-  { label: 'Taça de Inverno · 8 jogadores', value: 'Entrada 10 DC' },
-  { label: 'Open de Leiria · 16 jogadores', value: 'Entrada 20 DC' },
-  { label: 'Semanal Blitz · 8 jogadores', value: 'Entrada 5 DC' },
+  { label: 'Taça de Inverno · 8 jogadores', value: 'Entrada 10 Ð' },
+  { label: 'Open de Leiria · 16 jogadores', value: 'Entrada 20 Ð' },
+  { label: 'Semanal Blitz · 8 jogadores', value: 'Entrada 5 Ð' },
 ]
 
 const ranking = [
@@ -43,7 +43,7 @@ const ranking = [
             <RouterLink to="/singleplayer">Contra o bot</RouterLink>
           </Button>
           <Button size="lg" variant="outline" class="border-foreground">
-            Ranked · 5 DC
+            Ranked · 5 Ð
           </Button>
         </div>
       </div>

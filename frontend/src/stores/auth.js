@@ -24,10 +24,17 @@ export const useAuthStore = defineStore('auth', () => {
     currentUser.value = undefined
   }
 
+  const register = async (payload) => {
+    const user = await apiStore.postRegister(payload)
+    currentUser.value = user
+    return user
+  }
+
   return {
     currentUser,
     isLoggedIn,
     login,
     logout,
+    register,
   }
 })
