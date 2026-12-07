@@ -394,3 +394,145 @@ export const getKingCaptureSteps = (board, row, col, captured = []) => {
 
   return captures
 }
+
+export const getPositionKey = (board, turn) => {
+  const cells = board.flat().map((piece) => {
+    if (!piece) return '.'
+
+    const symbol = piece.color === 'white' ? 'w' : 'b'
+
+    return piece.king ? symbol.toUpperCase() : symbol
+  }).join('')
+
+  return `${turn}:${cells}`
+}
+
+export const getMaterial = (board) => {
+  const material = {
+    white: { pawns: 0, kings: 0 },
+    black: { pawns: 0, kings: 0 },
+  }
+
+  for (const piece of board.flat()) {
+    if (!piece) continue
+
+    const type = piece.king ? 'kings' : 'pawns'
+    material[piece.color][type] += 1
+  }
+
+  return material
+}
+
+export const isTwentyMoveEndgame = (board) => {
+  const { white, black } = getMaterial(board)
+
+  // Este final fica reservado para a regra da forçada.
+  const isForca =
+    white.pawns === 0 &&
+    black.pawns === 0 &&
+    (
+      (white.kings === 3 && black.kings === 1) ||
+      (white.kings === 1 && black.kings === 3)
+    )
+
+  return (
+    !isForca &&
+    white.kings >= 1 &&
+    black.kings >= 1 &&
+    white.pawns + white.kings <= 4 &&
+    black.pawns + black.kings <= 4
+  )
+}
+
+export const updateTwentyMoveCounts = (
+  previousBoard,
+  nextBoard,
+  turn,
+  counts,
+) => {
+  const reset = { white: 0, black: 0 }
+
+  if (
+    !isTwentyMoveEndgame(previousBoard) ||
+    !isTwentyMoveEndgame(nextBoard)
+  ) {
+    return reset
+  }
+
+  const previousTotal = previousBoard.flat().filter(Boolean).length
+  const nextTotal = nextBoard.flat().filter(Boolean).length
+  const hadCapture = nextTotal < previousTotal
+
+  const movedPawn = previousBoard.some((row, rowIndex) =>
+    row.some((piece, colIndex) =>
+      piece &&
+      piece.color === turn &&
+      !piece.king &&
+      nextBoard[rowIndex][colIndex] === null,
+    ),
+  )
+
+  if (hadCapture || movedPawn) return reset
+
+  return {
+    ...counts,
+    [turn]: counts[turn] + 1,
+  }
+}
+
+export const getForcaSide = (board) => {
+  const { white, black } = getMaterial(board)
+
+  if (white.pawns > 0 || black.pawns > 0) return null
+
+  if (white.kings === 3 && black.kings === 1) return 'white'
+  if (black.kings === 3 && white.kings === 1) return 'black'
+
+  return null
+}
+
+export const hasKingOnRiver = (board, color) => {
+  return board.some((row, index) => {
+    const piece = row[index]
+
+    return piece?.color === color && piece.king
+  })
+}
+
+export const createForcaState = (board) => {
+  const side = getForcaSide(board)
+
+  return {
+    side,
+    active: side !== null && hasKingOnRiver(board, side),
+    moves: 0,
+  }
+}
+
+export const updateForcaState = (nextBoard, turn, state) => {
+  const side = getForcaSide(nextBoard)
+
+  // O material deixou de ser três damas contra uma.
+  if (side === null) {
+    return { side: null, active: false, moves: 0 }
+  }
+
+  // Acabámos de entrar neste final.
+  if (state.side !== side) {
+    return createForcaState(nextBoard)
+  }
+
+  // A jogada que ocupa o Rio inicia a contagem em zero.
+  if (!state.active) {
+    return {
+      side,
+      active: hasKingOnRiver(nextBoard, side),
+      moves: 0,
+    }
+  }
+
+  return {
+    ...state,
+    moves: state.moves + (turn === side ? 1 : 0),
+  }
+}

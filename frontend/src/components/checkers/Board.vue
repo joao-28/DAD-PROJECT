@@ -4,6 +4,11 @@ import {
   generateBoard,
   getLegalMoves,
   applyMove,
+  getPositionKey,
+  isTwentyMoveEndgame,
+  updateTwentyMoveCounts,
+  createForcaState,
+  updateForcaState
 } from '@/lib/gamelogic'
 
 const props = defineProps({
@@ -14,16 +19,28 @@ const props = defineProps({
 })
 
 const board = ref(generateBoard())
+const forca = ref(createForcaState(board.value))
 const selectedPath = ref([])
 const currentTurn = ref('white')
 const winner = ref(null)
+const drawReason = ref(null)
+const twentyMoveCounts = ref({
+  white: 0,
+  black: 0,
+})
+
+const positionCounts = new Map([
+  [getPositionKey(board.value, currentTurn.value), 1],
+])
 
 const otherColor = (color) => {
   return color === 'white' ? 'black' : 'white'
 }
 
 const isPlayerTurn = computed(() =>
-  !winner.value && currentTurn.value === props.playerColor,
+  !winner.value &&
+  !drawReason.value &&
+  currentTurn.value === props.playerColor,
 )
 
 const gameStatus = computed(() => {
@@ -33,15 +50,49 @@ const gameStatus = computed(() => {
       : 'O computador ganhou.'
   }
 
+  if (drawReason.value === 'threefold_repetition') {
+    return 'Empate por repetição de posição.'
+  }
+
+  if (drawReason.value === 'twenty_moves') {
+  return 'Empate pela regra dos 20 lances.'
+}
+
+if (drawReason.value === 'forca') {
+  return 'Empate pela regra da forçada.'
+}
+
   return isPlayerTurn.value
     ? 'A tua vez.'
     : 'O computador está a jogar…'
 })
 
+
 const finishMove = (nextBoard) => {
+  const nextTurn = otherColor(currentTurn.value)
+
+  twentyMoveCounts.value = updateTwentyMoveCounts(
+    board.value,
+    nextBoard,
+    currentTurn.value,
+    twentyMoveCounts.value,
+  )
+
+  forca.value = updateForcaState(
+    nextBoard,
+    currentTurn.value,
+    forca.value,
+  )
+
   board.value = nextBoard
   selectedPath.value = []
-  currentTurn.value = otherColor(currentTurn.value)
+
+  const key = getPositionKey(nextBoard, nextTurn)
+  const occurrences = positionCounts.get(key) ?? 0
+
+  positionCounts.set(key, occurrences + 1)
+
+  currentTurn.value = nextTurn
 }
 
 const displayOrder = computed(() => {
@@ -171,21 +222,45 @@ const selectPiece = (row, col) => {
 watch(
   currentTurn,
   (turn) => {
-    if (winner.value) return
+    if (winner.value || drawReason.value) return
 
     const moves = getLegalMoves(board.value, turn)
 
-    // Quem fica sem movimentos perde.
+    // Verifica primeiro se alguém perdeu.
     if (moves.length === 0) {
       winner.value = otherColor(turn)
       return
     }
+    
+    if (forca.value.active && forca.value.moves >= 12) 
+    {
+      drawReason.value = 'forca'
+      return
+    }
 
-    // Na vez do jogador, aguardamos pelos seus cliques.
+    const key = getPositionKey(board.value, turn)
+
+    if ((positionCounts.get(key) ?? 0) >= 3) {
+      drawReason.value = 'threefold_repetition'
+      return
+    }
+
+    if (
+      isTwentyMoveEndgame(board.value) &&
+      twentyMoveCounts.value.white >= 20 &&
+      twentyMoveCounts.value.black >= 20)     
+      {
+        drawReason.value = 'twenty_moves'
+        return
+      }
     if (turn === props.playerColor) return
 
     const timer = setTimeout(() => {
-      if (winner.value || currentTurn.value !== turn) return
+      if (
+        winner.value ||
+        drawReason.value ||
+        currentTurn.value !== turn
+      ) return
 
       const move = moves[Math.floor(Math.random() * moves.length)]
 
@@ -209,6 +284,11 @@ watch(
 <template>
   <p class="text-center font-semibold" aria-live="polite">
      {{ gameStatus }}
+  </p>
+  <p v-if="forca.active" class="text-center text-sm text-gray-600">
+    Forçada —
+    {{ forca.side === 'white' ? 'Brancas' : 'Pretas' }}:
+    {{ forca.moves }}/12
   </p>
   <div class="board">
     <div
