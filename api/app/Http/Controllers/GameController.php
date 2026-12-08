@@ -8,10 +8,8 @@ use App\Http\Requests\StoreGameRequest;
 use App\Http\Resources\GameResource;
 use App\Http\Resources\MoveResource;
 use App\Models\Game;
-use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\GameSettlementService;
-use App\Services\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,7 +18,6 @@ use Illuminate\Validation\ValidationException;
 class GameController extends Controller
 {
     public function __construct(
-        private readonly WalletService $wallets,
         private readonly GameSettlementService $settlements,
     ) {}
 
@@ -62,7 +59,6 @@ class GameController extends Controller
         $data = $request->validated();
         $user = $request->user();
         $opponent = User::query()->findOrFail($data['opponent_id']);
-        $settings = PlatformSetting::current();
 
         $preferred = $data['preferred_color'] ?? 'random';
 
@@ -72,10 +68,9 @@ class GameController extends Controller
 
         $isRated = (bool) ($data['is_rated'] ?? false);
         $isTournamentGame = isset($data['tournament_id']);
-        $entryFee = $isRated && ! $isTournamentGame ? (int) $settings->ranked_entry_fee : 0;
 
-        $game = DB::transaction(function () use ($data, $user, $opponent, $preferred, $isRated, $isTournamentGame, $entryFee): Game {
-            $game = Game::query()->create([
+        $game = DB::transaction(function () use ($data, $user, $opponent, $preferred, $isRated, $isTournamentGame): Game {
+            return Game::query()->create([
                 'white_player_id' => $preferred === 'white' ? $user->id : $opponent->id,
                 'black_player_id' => $preferred === 'white' ? $opponent->id : $user->id,
                 'tournament_id' => $data['tournament_id'] ?? null,
@@ -83,16 +78,10 @@ class GameController extends Controller
                 'status' => 'pending',
                 'is_rated' => $isRated && ! $isTournamentGame,
                 'is_public' => $data['is_public'] ?? true,
-                'entry_fee' => $entryFee,
-                'prize' => $isRated && ! $isTournamentGame ? $entryFee * 2 : 0,
+                // Ranked games are free to play: no entry fee and no coin prize.
+                'entry_fee' => 0,
+                'prize' => 0,
             ]);
-
-            if ($entryFee > 0) {
-                $this->wallets->debit($user, $entryFee, 'entry_fee', 'Ranked entry fee', ['game_id' => $game->id]);
-                $this->wallets->debit($opponent, $entryFee, 'entry_fee', 'Ranked entry fee', ['game_id' => $game->id]);
-            }
-
-            return $game;
         });
 
         return (new GameResource($game->load(['whitePlayer', 'blackPlayer', 'winner'])))

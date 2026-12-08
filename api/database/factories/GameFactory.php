@@ -41,8 +41,8 @@ class GameFactory extends Factory
     {
         return $this->state(fn (array $attributes) => [
             'is_rated' => true,
-            'entry_fee' => 100,
-            'prize' => 200,
+            'entry_fee' => 0,
+            'prize' => 0,
         ]);
     }
 

@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\DB;
 class GameSettlementService
 {
     public function __construct(
-        private readonly WalletService $wallets,
         private readonly RatingService $ratings,
     ) {}
 
@@ -63,10 +62,6 @@ class GameSettlementService
                 'finished_at' => now(),
             ]);
 
-            if ($game->is_rated && $game->entry_fee > 0) {
-                $this->refundEntryFees($game);
-            }
-
             return $game;
         });
     }
@@ -77,45 +72,7 @@ class GameSettlementService
             return;
         }
 
-        if ($game->result === 'draw') {
-            if ($game->entry_fee > 0) {
-                $this->refundEntryFees($game);
-            }
-
-            $this->ratings->apply($game);
-
-            return;
-        }
-
-        if ($game->winner_id !== null && $game->prize > 0) {
-            $this->wallets->credit(
-                $game->winner,
-                (int) $game->prize,
-                'prize',
-                'Ranked prize',
-                ['game_id' => $game->id],
-            );
-        }
-
+        // Ranked games are free to play: the result only affects rating.
         $this->ratings->apply($game);
-    }
-
-    private function refundEntryFees(Game $game): void
-    {
-        $this->wallets->credit(
-            $game->whitePlayer,
-            (int) $game->entry_fee,
-            'refund',
-            'Entry fee refund',
-            ['game_id' => $game->id],
-        );
-
-        $this->wallets->credit(
-            $game->blackPlayer,
-            (int) $game->entry_fee,
-            'refund',
-            'Entry fee refund',
-            ['game_id' => $game->id],
-        );
     }
 }

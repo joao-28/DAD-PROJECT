@@ -113,7 +113,7 @@ class DomainSeeder extends Seeder
             'max_players' => 8,
             'status' => 'finished',
             'starts_at' => now()->subWeek(),
-            'prize_pool' => 800,
+            'prize_pool' => 0,
             'payout_scheme' => [60, 25, 15],
             'created_by' => $admin->id,
         ]);
@@ -151,7 +151,7 @@ class DomainSeeder extends Seeder
             'max_players' => 8,
             'status' => 'running',
             'starts_at' => now()->subDay(),
-            'prize_pool' => 800,
+            'prize_pool' => 0,
             'payout_scheme' => [60, 25, 15],
             'created_by' => $admin->id,
         ]);
@@ -163,8 +163,8 @@ class DomainSeeder extends Seeder
         $first = $players[0];
         $second = $players[1];
 
-        $this->createGame($first, $second, 'white', 'blitz', true, false, $running, 1, 'quarter_final');
-        $this->createGame($players[2], $players[3], 'white', 'blitz', true, false, $running, 1, 'quarter_final');
+        $this->createGame($first, $second, 'white', 'blitz', true, $running, 1, 'quarter_final');
+        $this->createGame($players[2], $players[3], 'white', 'blitz', true, $running, 1, 'quarter_final');
 
         Tournament::query()->create([
             'name' => 'Classical Masters',
@@ -211,7 +211,6 @@ class DomainSeeder extends Seeder
                 'white',
                 'blitz',
                 true,
-                false,
                 $tournament,
                 1,
                 'quarter_final',
@@ -230,7 +229,6 @@ class DomainSeeder extends Seeder
                 'white',
                 'blitz',
                 true,
-                false,
                 $tournament,
                 2,
                 'semi_final',
@@ -245,14 +243,13 @@ class DomainSeeder extends Seeder
             'white',
             'blitz',
             true,
-            false,
             $tournament,
             3,
             'final',
         );
 
         $placements = [1, 2, 3, 4, 5, 6, 7, 8];
-        $prizes = [480, 200, 120, 0, 0, 0, 0, 0];
+        $prizes = [432, 180, 108, 0, 0, 0, 0, 0];
 
         foreach ($participants as $index => $player) {
             $tournament->participants()
@@ -298,7 +295,10 @@ class DomainSeeder extends Seeder
             'registered_at' => now()->subDays(3),
         ]);
 
-        $tournament->increment('prize_pool', (int) $tournament->entry_fee);
+        $rake = (float) PlatformSetting::current()->tournament_rake_percent;
+        $netContribution = (int) floor((int) $tournament->entry_fee * (100 - $rake) / 100);
+
+        $tournament->increment('prize_pool', $netContribution);
     }
 
     /**
@@ -319,7 +319,6 @@ class DomainSeeder extends Seeder
                 $result,
                 $times[$index % 3],
                 $index < 8,
-                $index < 8,
             );
         }
     }
@@ -330,19 +329,10 @@ class DomainSeeder extends Seeder
         string $result,
         string $timeControl,
         bool $rated,
-        bool $chargeEntryFee,
         ?Tournament $tournament = null,
         ?int $round = null,
         ?string $stage = null,
     ): Game {
-        $entryFee = $chargeEntryFee ? 100 : 0;
-        $prize = $chargeEntryFee ? 200 : 0;
-
-        if ($chargeEntryFee) {
-            $this->wallets->debit($white, $entryFee, 'entry_fee', 'Ranked entry fee');
-            $this->wallets->debit($black, $entryFee, 'entry_fee', 'Ranked entry fee');
-        }
-
         $winnerId = match ($result) {
             'white' => $white->id,
             'black' => $black->id,
@@ -362,8 +352,8 @@ class DomainSeeder extends Seeder
             'result_reason' => $result === 'draw' ? 'agreement' : 'capture_all',
             'is_rated' => $rated,
             'is_public' => true,
-            'entry_fee' => $entryFee,
-            'prize' => $prize,
+            'entry_fee' => 0,
+            'prize' => 0,
             'started_at' => now()->subMinutes(20),
             'finished_at' => now()->subMinutes(5),
         ]);
@@ -385,16 +375,6 @@ class DomainSeeder extends Seeder
 
         if ($rated) {
             $this->applyRating($game, $white, $black, $result);
-        }
-
-        if ($chargeEntryFee) {
-            if ($result === 'draw') {
-                $this->wallets->credit($white, $entryFee, 'refund', 'Draw refund', ['game_id' => $game->id]);
-                $this->wallets->credit($black, $entryFee, 'refund', 'Draw refund', ['game_id' => $game->id]);
-            } else {
-                $winner = $result === 'white' ? $white : $black;
-                $this->wallets->credit($winner, $prize, 'prize', 'Ranked prize', ['game_id' => $game->id]);
-            }
         }
 
         return $game;

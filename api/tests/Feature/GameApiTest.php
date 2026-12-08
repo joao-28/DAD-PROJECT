@@ -25,14 +25,14 @@ test('a player creates a casual game with the requested color', function () {
     expect(Game::query()->count())->toBe(1);
 });
 
-test('a rated game charges the entry fee from both wallets', function () {
+test('a rated game is free to play and does not charge the wallets', function () {
     $white = User::factory()->create();
     $black = User::factory()->create();
 
     $white->wallet()->create(['balance' => 500]);
     $black->wallet()->create(['balance' => 500]);
 
-    $response = $this->actingAs($white, 'sanctum')
+    $this->actingAs($white, 'sanctum')
         ->postJson('/api/games', [
             'opponent_id' => $black->id,
             'time_control' => 'rapid',
@@ -41,20 +41,19 @@ test('a rated game charges the entry fee from both wallets', function () {
         ])
         ->assertCreated()
         ->assertJsonPath('data.is_rated', true)
-        ->assertJsonPath('data.entry_fee', 100)
-        ->assertJsonPath('data.prize', 200);
+        ->assertJsonPath('data.entry_fee', 0)
+        ->assertJsonPath('data.prize', 0);
 
-    expect($response->json('data.id'))->toBeInt()
-        ->and($white->wallet->fresh()->balance)->toBe(400)
-        ->and($black->wallet->fresh()->balance)->toBe(400);
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500);
 });
 
-test('a rated game is rejected when a player cannot pay the entry fee', function () {
+test('a rated game does not require a wallet balance', function () {
     $white = User::factory()->create();
     $black = User::factory()->create();
 
-    $white->wallet()->create(['balance' => 500]);
-    $black->wallet()->create(['balance' => 50]);
+    $white->wallet()->create(['balance' => 0]);
+    $black->wallet()->create(['balance' => 0]);
 
     $this->actingAs($white, 'sanctum')
         ->postJson('/api/games', [
@@ -62,10 +61,11 @@ test('a rated game is rejected when a player cannot pay the entry fee', function
             'time_control' => 'blitz',
             'is_rated' => true,
         ])
-        ->assertUnprocessable();
+        ->assertCreated()
+        ->assertJsonPath('data.entry_fee', 0)
+        ->assertJsonPath('data.prize', 0);
 
-    expect(Game::query()->count())->toBe(0)
-        ->and($white->wallet->fresh()->balance)->toBe(500);
+    expect(Game::query()->count())->toBe(1);
 });
 
 test('a private game is hidden from other players but visible to admins', function () {
@@ -134,12 +134,12 @@ test('resigning ends the game in favour of the opponent', function () {
         ->assertJsonPath('data.winner.id', $black->id);
 });
 
-test('a draw offer can be accepted and refunds the entry fees', function () {
+test('a ranked draw only updates the rating and does not move money', function () {
     $white = User::factory()->create();
     $black = User::factory()->create();
 
-    $white->wallet()->create(['balance' => 400]);
-    $black->wallet()->create(['balance' => 400]);
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 500]);
 
     $game = Game::factory()->rated()->create([
         'white_player_id' => $white->id,
@@ -158,4 +158,29 @@ test('a draw offer can be accepted and refunds the entry fees', function () {
     expect($white->wallet->fresh()->balance)->toBe(500)
         ->and($black->wallet->fresh()->balance)->toBe(500)
         ->and($game->fresh()->winner_id)->toBeNull();
+});
+
+test('a ranked win does not pay a coin prize', function () {
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 500]);
+
+    $game = Game::factory()->rated()->create([
+        'white_player_id' => $white->id,
+        'black_player_id' => $black->id,
+        'status' => 'in_progress',
+        'started_at' => now(),
+        'entry_fee' => 100,
+        'prize' => 200,
+    ]);
+
+    $this->actingAs($white, 'sanctum')
+        ->postJson("/api/games/{$game->id}/actions", ['action' => 'resign'])
+        ->assertOk()
+        ->assertJsonPath('data.winner.id', $black->id);
+
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500);
 });

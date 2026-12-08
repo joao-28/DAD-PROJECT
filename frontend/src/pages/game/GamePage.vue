@@ -28,7 +28,7 @@ const moves = [
       <section class="rounded-xl border bg-card p-5">
         <h2 class="mb-2 text-base font-bold">Partida ranked</h2>
         <p class="text-sm text-muted-foreground">
-          Entrada 5 Ð · Prémio 9 Ð · 37 a assistir
+          Grátis · Só rating · 37 a assistir
         </p>
       </section>
 

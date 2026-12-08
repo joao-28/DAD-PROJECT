@@ -58,7 +58,7 @@ test('the payout scheme must add up to one hundred percent', function () {
         ->assertUnprocessable();
 });
 
-test('a player pays the entry fee and joins a tournament', function () {
+test('a player pays the entry fee and joins a tournament with a ten percent rake', function () {
     $admin = User::factory()->admin()->create();
     $player = User::factory()->create();
     $player->wallet()->create(['balance' => 500]);
@@ -78,7 +78,7 @@ test('a player pays the entry fee and joins a tournament', function () {
         ->assertJsonPath('data.status', 'registered');
 
     expect($player->wallet->fresh()->balance)->toBe(400)
-        ->and($tournament->fresh()->prize_pool)->toBe(100)
+        ->and($tournament->fresh()->prize_pool)->toBe(90)
         ->and(TournamentParticipant::query()->count())->toBe(1);
 });
 

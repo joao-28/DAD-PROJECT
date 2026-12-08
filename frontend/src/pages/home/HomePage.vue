@@ -43,7 +43,7 @@ const ranking = [
             <RouterLink to="/singleplayer">Contra o bot</RouterLink>
           </Button>
           <Button size="lg" variant="outline" class="border-foreground">
-            Ranked · 5 Ð
+            Ranked · Grátis
           </Button>
         </div>
       </div>

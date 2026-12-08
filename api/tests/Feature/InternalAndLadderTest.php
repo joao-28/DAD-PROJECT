@@ -20,7 +20,7 @@ test('the internal endpoint rejects requests without the shared secret', functio
         ->assertUnauthorized();
 });
 
-test('the internal endpoint settles a rated game exactly once', function () {
+test('the internal endpoint settles a rated game exactly once without moving money', function () {
     config(['services.internal.token' => 'secret-token']);
 
     $white = User::factory()->create(['rating' => 1300, 'rating_deviation' => 350]);
@@ -49,8 +49,8 @@ test('the internal endpoint settles a rated game exactly once', function () {
         ->assertJsonPath('data.result', 'white')
         ->assertJsonPath('data.winner.id', $white->id);
 
-    expect($white->wallet->fresh()->balance)->toBe(600)
-        ->and($black->wallet->fresh()->balance)->toBe(400)
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500)
         ->and($white->fresh()->rating)->toBeGreaterThan(1300)
         ->and($black->fresh()->rating)->toBeLessThan(1300)
         ->and(RatingHistory::query()->count())->toBe(2);
@@ -59,8 +59,8 @@ test('the internal endpoint settles a rated game exactly once', function () {
         ->postJson("/api/internal/games/{$game['data']['id']}/finish", ['result' => 'white'])
         ->assertOk();
 
-    expect($white->wallet->fresh()->balance)->toBe(600)
-        ->and($black->wallet->fresh()->balance)->toBe(400)
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500)
         ->and(RatingHistory::query()->count())->toBe(2);
 });
 
@@ -105,7 +105,7 @@ test('platform settings are public but only admins can change them', function ()
             'eur_to_coins_rate' => 50,
             'payment_fee_percent' => 5,
             'tournament_rake_percent' => 10,
-            'ranked_entry_fee' => 50,
+            'ranked_entry_fee' => 0,
             'min_withdraw_coins' => 200,
         ])
         ->assertForbidden();
@@ -118,7 +118,7 @@ test('platform settings are public but only admins can change them', function ()
             'eur_to_coins_rate' => 50,
             'payment_fee_percent' => 5,
             'tournament_rake_percent' => 10,
-            'ranked_entry_fee' => 50,
+            'ranked_entry_fee' => 0,
             'min_withdraw_coins' => 200,
         ])
         ->assertOk()

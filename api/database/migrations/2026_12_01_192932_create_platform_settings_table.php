@@ -17,7 +17,7 @@ return new class extends Migration
             $table->unsignedInteger('eur_to_coins_rate')->default(100);
             $table->decimal('payment_fee_percent', 5, 2)->default(10);
             $table->decimal('tournament_rake_percent', 5, 2)->default(10);
-            $table->unsignedInteger('ranked_entry_fee')->default(100);
+            $table->unsignedInteger('ranked_entry_fee')->default(0);
             $table->unsignedInteger('min_withdraw_coins')->default(100);
             $table->timestamps();
         });
