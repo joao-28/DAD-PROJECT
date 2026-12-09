@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
+import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 
@@ -28,21 +29,14 @@ const moves = [
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-[1200px] flex-wrap items-start gap-8 p-5 sm:p-10">
-    <div class="min-w-0 flex-[0_1_560px]">
+  <MatchLayout :title="gameLabel" :details="gameDetails">
+    <template #board>
       <PlayerBar v-bind="opponent" />
       <Board player-color="white" class="!my-1" />
       <PlayerBar v-bind="me" />
-    </div>
+    </template>
 
-    <aside class="flex max-w-[360px] flex-[1_1_300px] flex-col gap-4">
-      <section class="rounded-xl border bg-card p-5">
-        <h2 class="mb-2 text-base font-bold">{{ gameLabel }}</h2>
-        <p class="text-sm text-muted-foreground">
-          {{ gameDetails }}
-        </p>
-      </section>
-
+    <template #notice>
       <div
         v-if="mandatoryCapture"
         role="status"
@@ -50,17 +44,17 @@ const moves = [
       >
         Captura obrigatória: {{ mandatoryCapture }}
       </div>
+    </template>
 
-      <InfoCard title="Jogadas" :rows="moves" />
+    <InfoCard title="Jogadas" :rows="moves" />
 
-      <div class="flex flex-wrap gap-3">
-        <Button size="lg" variant="outline" class="border-foreground">
-          Propor empate
-        </Button>
-        <Button size="lg" variant="outline" class="border-foreground">
-          Desistir
-        </Button>
-      </div>
-    </aside>
-  </div>
+    <div class="flex flex-wrap gap-3">
+      <Button size="lg" variant="outline" class="border-foreground">
+        Propor empate
+      </Button>
+      <Button size="lg" variant="outline" class="border-foreground">
+        Desistir
+      </Button>
+    </div>
+  </MatchLayout>
 </template>

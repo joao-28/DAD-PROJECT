@@ -2,6 +2,9 @@
 import { computed, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
+import MatchLayout from '@/components/game/MatchLayout.vue'
+import PlayerBar from '@/components/game/PlayerBar.vue'
+import InfoCard from '@/components/home/InfoCard.vue'
 
 const modes = [
   {
@@ -53,6 +56,54 @@ const selectedDifficulty = computed(() =>
 )
 
 const randomColor = computed(() => colorChoice.value === 'random')
+
+const colorLabel = (color) => (color === 'white' ? 'Brancas' : 'Pretas')
+
+const opponentColor = computed(() =>
+  playerColor.value === 'white' ? 'black' : 'white',
+)
+
+const matchTitle = computed(() =>
+  mode.value === 'local' ? 'Treino · 2 Jogadores' : 'Treino · Bot',
+)
+
+const matchDetails = computed(() =>
+  mode.value === 'local'
+    ? 'Jogam os dois no mesmo dispositivo. Não altera o rating.'
+    : 'Jogas contra o computador. Não altera o rating.',
+)
+
+const topName = computed(() =>
+  mode.value === 'local'
+    ? `Jogador · ${colorLabel(opponentColor.value)}`
+    : `Bot · ${selectedDifficulty.value?.label ?? ''}`,
+)
+
+const bottomName = computed(() =>
+  mode.value === 'local'
+    ? `Jogador · ${colorLabel(playerColor.value)}`
+    : `Tu · ${colorLabel(playerColor.value)}`,
+)
+
+const matchRows = computed(() => {
+  const rows = [
+    {
+      label: 'Cor',
+      value: `${colorLabel(playerColor.value)}${randomColor.value ? ' (sorteada)' : ''}`,
+    },
+  ]
+
+  if (mode.value === 'bot') {
+    rows.push({
+      label: 'Dificuldade',
+      value: selectedDifficulty.value?.label ?? '—',
+    })
+  }
+
+  rows.push({ label: 'Tempo', value: timeSummary.value })
+
+  return rows
+})
 
 const timeControl = computed(() => {
   if (timeMode.value === 'none') return null
@@ -124,8 +175,8 @@ const swatchStyle = (id) =>
 </script>
 
 <template>
-  <div class="mx-auto max-w-4xl px-4 py-8">
-    <section v-if="!gameStarted" class="text-center">
+  <div>
+    <section v-if="!gameStarted" class="mx-auto max-w-4xl px-4 py-8 text-center">
       <h1 class="text-3xl font-extrabold">Treino</h1>
 
       <p class="mt-3 text-muted-foreground">
@@ -321,38 +372,24 @@ const swatchStyle = (id) =>
       </div>
     </section>
 
-    <section v-else>
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex flex-wrap gap-2 text-sm">
-          <span class="rounded-full border border-border bg-card px-3 py-1">
-            {{ mode === 'local' ? '2 Jogadores' : 'Bot' }}
-          </span>
-          <span class="rounded-full border border-border bg-card px-3 py-1">
-            {{ playerColor === 'white' ? 'Brancas' : 'Pretas' }}
-            {{ randomColor ? '(sorteada)' : '' }}
-          </span>
-          <span
-            v-if="mode === 'bot'"
-            class="rounded-full border border-border bg-card px-3 py-1"
-          >
-            {{ selectedDifficulty?.label }}
-          </span>
-          <span class="rounded-full border border-border bg-card px-3 py-1">
-            {{ timeSummary }}
-          </span>
-        </div>
+    <MatchLayout v-else :title="matchTitle" :details="matchDetails">
+      <template #board>
+        <PlayerBar :name="topName" />
+        <Board
+          :player-color="playerColor"
+          :mode="mode"
+          :difficulty="difficulty"
+          :time-control="timeControl"
+          class="!my-1"
+        />
+        <PlayerBar :name="bottomName" />
+      </template>
 
-        <Button variant="outline" @click="backToSetup">
-          Voltar à escolha
-        </Button>
-      </div>
+      <InfoCard title="Configuração" :rows="matchRows" />
 
-      <Board
-        :player-color="playerColor"
-        :mode="mode"
-        :difficulty="difficulty"
-        :time-control="timeControl"
-      />
-    </section>
+      <Button variant="outline" class="w-full" @click="backToSetup">
+        Voltar à escolha
+      </Button>
+    </MatchLayout>
   </div>
 </template>
