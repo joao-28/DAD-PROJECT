@@ -13,9 +13,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->unsignedInteger('rating_blitz')->default(1300);
-            $table->unsignedInteger('rating_rapid')->default(1300);
-            $table->unsignedInteger('rating_classical')->default(1300);
+            $table->unsignedInteger('rating_blitz')->default(1000);
+            $table->unsignedInteger('rating_rapid')->default(1000);
+            $table->unsignedInteger('rating_classical')->default(1000);
             $table->unsignedInteger('rating_blitz_deviation')->default(350);
             $table->unsignedInteger('rating_rapid_deviation')->default(350);
             $table->unsignedInteger('rating_classical_deviation')->default(350);

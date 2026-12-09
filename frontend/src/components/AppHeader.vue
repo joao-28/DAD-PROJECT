@@ -29,7 +29,7 @@ const isActive = (to) =>
   to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(`${to}/`)
 
 const isPlayActive = () =>
-  route.path === '/partida' || route.path === '/treino' || route.path === '/singleplayer'
+  route.path === '/partida' || route.path === '/treino'
 
 const closePlayMenu = () => {
   if (playMenu.value) {

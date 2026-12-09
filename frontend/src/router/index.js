@@ -35,8 +35,11 @@ const router = createRouter({
     {
       path: '/treino',
       name: 'treino',
-      alias: '/singleplayer',
       component: SinglePlayerPage,
+    },
+    {
+      path: '/singleplayer',
+      redirect: '/treino',
     },
     { 
       path: '/torneios', 

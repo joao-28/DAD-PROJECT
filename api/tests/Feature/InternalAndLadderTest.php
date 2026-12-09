@@ -23,8 +23,8 @@ test('the internal endpoint rejects requests without the shared secret', functio
 test('the internal endpoint settles a rated game exactly once without moving money', function () {
     config(['services.internal.token' => 'secret-token']);
 
-    $white = User::factory()->create(['rating' => 1300, 'rating_deviation' => 350]);
-    $black = User::factory()->create(['rating' => 1300, 'rating_deviation' => 350]);
+    $white = User::factory()->create(['rating' => 1000, 'rating_deviation' => 350]);
+    $black = User::factory()->create(['rating' => 1000, 'rating_deviation' => 350]);
 
     $white->wallet()->create(['balance' => 500]);
     $black->wallet()->create(['balance' => 500]);
@@ -51,11 +51,12 @@ test('the internal endpoint settles a rated game exactly once without moving mon
 
     expect($white->wallet->fresh()->balance)->toBe(500)
         ->and($black->wallet->fresh()->balance)->toBe(500)
-        ->and($white->fresh()->rating)->toBeGreaterThan(1300)
-        ->and($black->fresh()->rating)->toBeLessThan(1300)
-        ->and($white->fresh()->rating_blitz)->toBeGreaterThan(1300)
-        ->and($white->fresh()->rating_rapid)->toBe(1300)
-        ->and($white->fresh()->rating_classical)->toBe(1300)
+        ->and($white->fresh()->rating)->toBe(1020)
+        ->and($black->fresh()->rating)->toBe(980)
+        ->and($white->fresh()->rating_blitz)->toBe(1020)
+        ->and($black->fresh()->rating_blitz)->toBe(980)
+        ->and($white->fresh()->rating_rapid)->toBe(1000)
+        ->and($white->fresh()->rating_classical)->toBe(1000)
         ->and(RatingHistory::query()->count())->toBe(2);
 
     $this->withHeader('X-Internal-Token', 'secret-token')

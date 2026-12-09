@@ -11,24 +11,24 @@ const mode = ref('Rapid')
 
 const fallbackRankings = {
   Blitz: [
-    { name: 'Pedro_S', rating: 1760, rd: 50, games: 320 },
-    { name: 'Rui_M', rating: 1655, rd: 47, games: 210 },
-    { name: 'Ana_P', rating: 1640, rd: 55, games: 150 },
+    { name: 'Pedro_S', rating: 1760, games: 320 },
+    { name: 'Rui_M', rating: 1655, games: 210 },
+    { name: 'Ana_P', rating: 1640, games: 150 },
   ],
   Rapid: [
-    { name: 'Ana_P', rating: 1788, rd: 45, games: 214 },
-    { name: 'Inês_C', rating: 1701, rd: 52, games: 187 },
-    { name: 'Pedro_S', rating: 1675, rd: 48, games: 201 },
-    { name: 'Marta_F', rating: 1650, rd: 60, games: 98 },
-    { name: 'Hugo_A', rating: 1634, rd: 55, games: 133 },
-    { name: 'Sofia_R', rating: 1622, rd: 58, games: 120 },
-    { name: 'Rui_M', rating: 1612, rd: 41, games: 176 },
-    { name: 'Tiago_L', rating: 1490, rd: 70, games: 64 },
+    { name: 'Ana_P', rating: 1788, games: 214 },
+    { name: 'Inês_C', rating: 1701, games: 187 },
+    { name: 'Pedro_S', rating: 1675, games: 201 },
+    { name: 'Marta_F', rating: 1650, games: 98 },
+    { name: 'Hugo_A', rating: 1634, games: 133 },
+    { name: 'Sofia_R', rating: 1622, games: 120 },
+    { name: 'Rui_M', rating: 1612, games: 176 },
+    { name: 'Tiago_L', rating: 1490, games: 64 },
   ],
   Classical: [
-    { name: 'Inês_C', rating: 1722, rd: 62, games: 90 },
-    { name: 'Marta_F', rating: 1690, rd: 66, games: 74 },
-    { name: 'Rui_M', rating: 1580, rd: 72, games: 40 },
+    { name: 'Inês_C', rating: 1722, games: 90 },
+    { name: 'Marta_F', rating: 1690, games: 74 },
+    { name: 'Rui_M', rating: 1580, games: 40 },
   ],
 }
 
@@ -65,8 +65,8 @@ const loadRankings = async () => {
           [label]: rows.map((row) => ({
             name: row.user?.name ?? row.name ?? 'Jogador',
             rating: Number(row.rating) || 0,
-            rd: Number(row.rating_deviation) || 0,
             games: Number(row.games_played) || 0,
+            provisional: Boolean(row.is_provisional),
           })),
         }
       } catch {
@@ -130,7 +130,15 @@ onMounted(loadRankings)
             >
               <td class="py-2.5 pr-3">{{ index + 1 }}.º</td>
               <td class="py-2.5 pr-3">{{ player.name }}</td>
-              <td class="py-2.5 pr-3 tabular-nums">{{ player.rating }} ±{{ player.rd }}</td>
+              <td class="py-2.5 pr-3 tabular-nums">
+                {{ player.rating }}
+                <span
+                  v-if="player.provisional"
+                  class="ml-2 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary"
+                >
+                  Provisório
+                </span>
+              </td>
               <td class="py-2.5 pr-3">
                 <span
                   class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
@@ -147,8 +155,9 @@ onMounted(loadRankings)
     </section>
 
     <p v-if="me" class="text-sm text-muted-foreground">
-      A tua posição · {{ myIndex + 1 }}.º · {{ mode }} {{ me.rating }} ±{{ me.rd }}.
-      Um ± alto indica rating ainda provisório.
+      A tua posição · {{ myIndex + 1 }}.º · {{ mode }} {{ me.rating }}.
+      Rating provisório enquanto houver menos de 10 jogos classificados ou o Elo
+      estiver abaixo de 1200.
     </p>
   </div>
 </template>

@@ -11,6 +11,7 @@ import {
   updateForcaState
 } from '@/lib/gamelogic'
 import { chooseBotMove } from '@/lib/bot'
+import crownIcon from '@/assets/king-crown.svg'
 
 const props = defineProps({
   playerColor: {
@@ -446,30 +447,13 @@ watch(
                   'must-capture': isRequiredCapturePiece(rowIndex, colIndex),
                 },
               ]">
-            <svg
+            <img
               v-if="displayBoard[rowIndex][colIndex].king"
+              :src="crownIcon"
               class="crown"
-              viewBox="0 0 64 64"
-              aria-hidden="true"
-            >
-              <path
-                d="M 10 44 L 7 22 L 21 32 L 32 16 L 43 32 L 57 22 L 54 44 Z"
-                fill="#F2B705"
-                stroke="#B38600"
-                stroke-width="2.5"
-                stroke-linejoin="round"
-              />
-              <rect
-                x="10"
-                y="48"
-                width="44"
-                height="6"
-                rx="3"
-                fill="#F2B705"
-                stroke="#B38600"
-                stroke-width="2"
-              />
-            </svg>
+              alt=""
+              draggable="false"
+            />
         </span>
       </button>
     </div>

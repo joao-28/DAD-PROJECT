@@ -23,7 +23,8 @@ class LadderEntryResource extends JsonResource
             'format' => $this->format,
             'rating' => (int) $this->rating,
             'rating_deviation' => (int) $this->rating_deviation,
-            'is_provisional' => $this->rating_deviation === null || (int) $this->rating_deviation > 110,
+            'rated_games' => (int) $this->rated_games,
+            'is_provisional' => (bool) $this->is_provisional,
             'games_played' => (int) $this->games_played,
         ];
     }

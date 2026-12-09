@@ -22,6 +22,12 @@ const difficulties = [
   { id: 'hard', label: 'Difícil', description: 'Pensa alguns lances à frente.' },
 ]
 
+const colorOptions = [
+  { id: 'white', label: 'Brancas' },
+  { id: 'black', label: 'Pretas' },
+  { id: 'random', label: 'Aleatório' },
+]
+
 const presets = [
   { id: 'blitz', label: 'Blitz', time: '5+0', minutes: 5, increment: 0 },
   { id: 'rapid', label: 'Rapid', time: '10+5', minutes: 10, increment: 5 },
@@ -29,6 +35,7 @@ const presets = [
 ]
 
 const mode = ref('bot')
+const colorChoice = ref(null)
 const playerColor = ref(null)
 const difficulty = ref('medium')
 const timeMode = ref('none')
@@ -44,6 +51,8 @@ const selectedPreset = computed(() =>
 const selectedDifficulty = computed(() =>
   difficulties.find((item) => item.id === difficulty.value),
 )
+
+const randomColor = computed(() => colorChoice.value === 'random')
 
 const timeControl = computed(() => {
   if (timeMode.value === 'none') return null
@@ -75,7 +84,7 @@ const timeSummary = computed(() => {
 })
 
 const canStart = computed(() => {
-  if (!playerColor.value) return false
+  if (!colorChoice.value) return false
 
   if (timeMode.value === 'preset' && preset.value === 'custom' && Number(customMinutes.value) <= 0) {
     return false
@@ -87,12 +96,31 @@ const canStart = computed(() => {
 const startGame = () => {
   if (!canStart.value) return
 
+  playerColor.value =
+    colorChoice.value === 'random'
+      ? Math.random() < 0.5
+        ? 'white'
+        : 'black'
+      : colorChoice.value
+
   gameStarted.value = true
 }
 
 const backToSetup = () => {
   gameStarted.value = false
 }
+
+const swatchClass = (id) => {
+  if (id === 'black') return 'border-2 border-[#172012] bg-[#26351F]'
+  if (id === 'random') return 'border-2 border-[#B9CFA6]'
+
+  return 'border-2 border-[#B9CFA6] bg-[#F8FCF4]'
+}
+
+const swatchStyle = (id) =>
+  id === 'random'
+    ? 'background: linear-gradient(90deg, #F8FCF4 0 50%, #26351F 50% 100%);'
+    : null
 </script>
 
 <template>
@@ -104,12 +132,12 @@ const backToSetup = () => {
         Escolhe o modo, a cor das peças, a dificuldade e o tempo.
       </p>
 
-      <div class="mt-8 grid gap-4 text-left sm:grid-cols-2">
+      <div class="mx-auto mt-8 grid max-w-2xl gap-4 sm:grid-cols-2">
         <button
           v-for="item in modes"
           :key="item.id"
           type="button"
-          class="rounded-xl border-2 p-5 transition-colors"
+          class="rounded-xl border-2 p-5 text-center transition-colors"
           :class="
             mode === item.id
               ? 'border-primary bg-secondary'
@@ -125,65 +153,50 @@ const backToSetup = () => {
         </button>
       </div>
 
-      <div class="mt-8 text-left">
+      <div class="mt-8">
         <h2 class="text-lg font-bold">
           {{ mode === 'local' ? 'Cor em baixo' : 'As tuas peças' }}
         </h2>
 
-        <div class="mt-3 flex flex-wrap gap-4">
+        <div class="mt-3 flex flex-wrap justify-center gap-4">
           <button
+            v-for="item in colorOptions"
+            :key="item.id"
             type="button"
             class="w-40 rounded-xl border-2 p-5 text-center transition-colors"
             :class="
-              playerColor === 'white'
+              colorChoice === item.id
                 ? 'border-primary bg-secondary'
                 : 'border-border bg-card hover:border-primary/60'
             "
-            :aria-pressed="playerColor === 'white'"
-            @click="playerColor = 'white'"
+            :aria-pressed="colorChoice === item.id"
+            @click="colorChoice = item.id"
           >
             <span
-              class="mx-auto mb-3 block h-12 w-12 rounded-full
-                     bg-[#F8FCF4] border-2 border-[#B9CFA6] shadow"
+              class="mx-auto mb-3 block h-12 w-12 rounded-full shadow"
+              :class="swatchClass(item.id)"
+              :style="swatchStyle(item.id)"
               aria-hidden="true"
             ></span>
-            Brancas
-          </button>
-
-          <button
-            type="button"
-            class="w-40 rounded-xl border-2 p-5 text-center transition-colors"
-            :class="
-              playerColor === 'black'
-                ? 'border-primary bg-secondary'
-                : 'border-border bg-card hover:border-primary/60'
-            "
-            :aria-pressed="playerColor === 'black'"
-            @click="playerColor = 'black'"
-          >
-            <span
-              class="mx-auto mb-3 block h-12 w-12 rounded-full
-                     bg-[#26351F] border-2 border-[#172012] shadow"
-              aria-hidden="true"
-            ></span>
-            Pretas
+            {{ item.label }}
           </button>
         </div>
 
         <p class="mt-2 text-sm text-muted-foreground">
           As brancas jogam primeiro.
+          <span v-if="randomColor">A cor é sorteada quando começas.</span>
         </p>
       </div>
 
-      <div v-if="mode === 'bot'" class="mt-8 text-left">
+      <div v-if="mode === 'bot'" class="mt-8">
         <h2 class="text-lg font-bold">Dificuldade do bot</h2>
 
-        <div class="mt-3 grid gap-3 sm:grid-cols-3">
+        <div class="mx-auto mt-3 grid max-w-2xl gap-3 sm:grid-cols-3">
           <button
             v-for="item in difficulties"
             :key="item.id"
             type="button"
-            class="rounded-xl border-2 p-4 text-left transition-colors"
+            class="rounded-xl border-2 p-4 text-center transition-colors"
             :class="
               difficulty === item.id
                 ? 'border-primary bg-secondary'
@@ -200,10 +213,10 @@ const backToSetup = () => {
         </div>
       </div>
 
-      <div class="mt-8 text-left">
+      <div class="mt-8">
         <h2 class="text-lg font-bold">Tempo</h2>
 
-        <div class="mt-3 flex flex-wrap gap-3">
+        <div class="mt-3 flex flex-wrap justify-center gap-3">
           <button
             type="button"
             class="rounded-xl border-2 px-5 py-3 text-sm font-semibold transition-colors"
@@ -232,12 +245,15 @@ const backToSetup = () => {
           </button>
         </div>
 
-        <div v-if="timeMode === 'preset'" class="mt-4 grid gap-3 sm:grid-cols-3">
+        <div
+          v-if="timeMode === 'preset'"
+          class="mx-auto mt-4 grid max-w-3xl gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
           <button
             v-for="item in presets"
             :key="item.id"
             type="button"
-            class="rounded-xl border-2 p-4 text-left transition-colors"
+            class="rounded-xl border-2 p-4 text-center transition-colors"
             :class="
               preset === item.id
                 ? 'border-primary bg-secondary'
@@ -254,7 +270,7 @@ const backToSetup = () => {
 
           <button
             type="button"
-            class="rounded-xl border-2 p-4 text-left transition-colors"
+            class="rounded-xl border-2 p-4 text-center transition-colors"
             :class="
               preset === 'custom'
                 ? 'border-primary bg-secondary'
@@ -272,7 +288,7 @@ const backToSetup = () => {
 
         <div
           v-if="timeMode === 'preset' && preset === 'custom'"
-          class="mt-4 flex flex-wrap gap-4"
+          class="mt-4 flex flex-wrap justify-center gap-4"
         >
           <label class="flex flex-col gap-1 text-sm font-semibold">
             Minutos
@@ -298,9 +314,11 @@ const backToSetup = () => {
         </div>
       </div>
 
-      <Button class="mt-8" size="lg" :disabled="!canStart" @click="startGame">
-        Começar treino
-      </Button>
+      <div class="mt-8 flex justify-center">
+        <Button size="lg" :disabled="!canStart" @click="startGame">
+          Começar treino
+        </Button>
+      </div>
     </section>
 
     <section v-else>
@@ -311,6 +329,7 @@ const backToSetup = () => {
           </span>
           <span class="rounded-full border border-border bg-card px-3 py-1">
             {{ playerColor === 'white' ? 'Brancas' : 'Pretas' }}
+            {{ randomColor ? '(sorteada)' : '' }}
           </span>
           <span
             v-if="mode === 'bot'"
