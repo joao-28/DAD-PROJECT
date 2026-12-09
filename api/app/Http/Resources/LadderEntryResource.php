@@ -20,6 +20,7 @@ class LadderEntryResource extends JsonResource
         return [
             'position' => (int) $this->position,
             'user' => UserResource::make($this->user),
+            'format' => $this->format,
             'rating' => (int) $this->rating,
             'rating_deviation' => (int) $this->rating_deviation,
             'is_provisional' => $this->rating_deviation === null || (int) $this->rating_deviation > 110,

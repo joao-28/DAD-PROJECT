@@ -33,8 +33,9 @@ const router = createRouter({
       component: RegisterPage,
     },
     {
-      path: '/singleplayer',
-      name: 'singleplayer',
+      path: '/treino',
+      name: 'treino',
+      alias: '/singleplayer',
       component: SinglePlayerPage,
     },
     { 

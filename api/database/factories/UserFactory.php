@@ -34,6 +34,12 @@ class UserFactory extends Factory
             'rating' => 1300,
             'rating_deviation' => 350,
             'rating_volatility' => 0.06,
+            'rating_blitz' => 1300,
+            'rating_rapid' => 1300,
+            'rating_classical' => 1300,
+            'rating_blitz_deviation' => 350,
+            'rating_rapid_deviation' => 350,
+            'rating_classical_deviation' => 350,
         ];
     }
 

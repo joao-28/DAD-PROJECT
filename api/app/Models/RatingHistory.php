@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'user_id',
     'game_id',
+    'format',
     'rating_before',
     'rating_after',
     'rating_deviation_before',

@@ -1,5 +1,7 @@
 <script setup>
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import { ChevronDown } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
@@ -7,17 +9,50 @@ import logo from '@/assets/checkers-icon.png'
 
 const authStore = useAuthStore()
 const route = useRoute()
+const playMenu = ref(null)
+const playOpen = ref(false)
 
 const links = [
-  { label: 'Jogar', to: '/' },
   { label: 'Torneios', to: '/torneios' },
   { label: 'Assistir', to: '/assistir' },
   { label: 'Ranking', to: '/ranking' },
   { label: 'Carteira', to: '/carteira' },
 ]
 
+const playLinks = [
+  { label: 'Casual', to: '/partida?modo=casual' },
+  { label: 'Ranked', to: '/partida?modo=ranked' },
+  { label: 'Treino', to: '/treino' },
+]
+
 const isActive = (to) =>
   to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(`${to}/`)
+
+const isPlayActive = () =>
+  route.path === '/partida' || route.path === '/treino' || route.path === '/singleplayer'
+
+const closePlayMenu = () => {
+  if (playMenu.value) {
+    playMenu.value.open = false
+  }
+
+  playOpen.value = false
+}
+
+const onPlayToggle = () => {
+  playOpen.value = playMenu.value?.open ?? false
+}
+
+const handleDocumentClick = (event) => {
+  if (playMenu.value?.open && !playMenu.value.contains(event.target)) {
+    closePlayMenu()
+  }
+}
+
+onMounted(() => document.addEventListener('click', handleDocumentClick))
+onUnmounted(() => document.removeEventListener('click', handleDocumentClick))
+
+watch(() => route.fullPath, closePlayMenu)
 
 const logout = () => {
   toast.promise(authStore.logout(), {
@@ -55,6 +90,38 @@ const logout = () => {
       <nav
         class="order-3 flex w-full flex-wrap justify-center gap-x-1 gap-y-1 text-[15px] sm:order-2 sm:w-auto sm:justify-start"
       >
+        <details ref="playMenu" class="relative" @toggle="onPlayToggle">
+          <summary
+            class="flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-1.5 transition-colors [&::-webkit-details-marker]:hidden"
+            :class="
+              isPlayActive()
+                ? 'bg-[#3F6630] font-bold text-white'
+                : 'font-semibold text-white hover:bg-[#3F6630]'
+            "
+          >
+            Jogar
+            <ChevronDown
+              class="size-3 transition-transform"
+              :class="playOpen ? 'rotate-180' : ''"
+              aria-hidden="true"
+            />
+          </summary>
+
+          <div
+            class="absolute left-0 top-full z-50 mt-2 w-44 rounded-lg border border-border bg-card p-1 shadow-lg"
+          >
+            <RouterLink
+              v-for="item in playLinks"
+              :key="item.to"
+              :to="item.to"
+              class="block rounded-md px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
+              @click="closePlayMenu"
+            >
+              {{ item.label }}
+            </RouterLink>
+          </div>
+        </details>
+
         <RouterLink
           v-for="link in links"
           :key="link.to"

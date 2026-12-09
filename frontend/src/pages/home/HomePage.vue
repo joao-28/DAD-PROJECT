@@ -37,13 +37,13 @@ const ranking = [
         </p>
         <div class="flex flex-wrap gap-3">
           <Button as-child size="lg">
-            <RouterLink to="/partida">Jogo rápido</RouterLink>
+            <RouterLink to="/partida?modo=casual">Jogo rápido</RouterLink>
           </Button>
           <Button as-child size="lg" variant="outline" class="border-foreground">
-            <RouterLink to="/singleplayer">Contra o bot</RouterLink>
+            <RouterLink to="/treino">Treino</RouterLink>
           </Button>
-          <Button size="lg" variant="outline" class="border-foreground">
-            Ranked · Grátis
+          <Button as-child size="lg" variant="outline" class="border-foreground">
+            <RouterLink to="/partida?modo=ranked">Ranked</RouterLink>
           </Button>
         </div>
       </div>

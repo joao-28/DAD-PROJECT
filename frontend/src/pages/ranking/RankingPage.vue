@@ -1,38 +1,100 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import FilterTabs from '@/components/FilterTabs.vue'
+import { useAuthStore } from '@/stores/auth'
 
-const modes = ['Blitz', 'Rápido', 'Clássico']
-const mode = ref('Rápido')
-const myName = 'Rui_M'
+const apiBaseURL = inject('apiBaseURL')
+const authStore = useAuthStore()
 
-// Example data. Later it comes from the API.
-const rankings = {
+const modes = ['Blitz', 'Rapid', 'Classical']
+const mode = ref('Rapid')
+
+const fallbackRankings = {
   Blitz: [
-    { name: 'Pedro_S', rating: 1760, rd: 50, games: 320, wins: 60 },
-    { name: 'Rui_M', rating: 1655, rd: 47, games: 210, wins: 54 },
-    { name: 'Ana_P', rating: 1640, rd: 55, games: 150, wins: 57 },
+    { name: 'Pedro_S', rating: 1760, rd: 50, games: 320 },
+    { name: 'Rui_M', rating: 1655, rd: 47, games: 210 },
+    { name: 'Ana_P', rating: 1640, rd: 55, games: 150 },
   ],
-  Rápido: [
-    { name: 'Ana_P', rating: 1788, rd: 45, games: 214, wins: 62 },
-    { name: 'Inês_C', rating: 1701, rd: 52, games: 187, wins: 58 },
-    { name: 'Pedro_S', rating: 1675, rd: 48, games: 201, wins: 55 },
-    { name: 'Marta_F', rating: 1650, rd: 60, games: 98, wins: 57 },
-    { name: 'Hugo_A', rating: 1634, rd: 55, games: 133, wins: 51 },
-    { name: 'Sofia_R', rating: 1622, rd: 58, games: 120, wins: 53 },
-    { name: 'Rui_M', rating: 1612, rd: 41, games: 176, wins: 50 },
-    { name: 'Tiago_L', rating: 1490, rd: 70, games: 64, wins: 46 },
+  Rapid: [
+    { name: 'Ana_P', rating: 1788, rd: 45, games: 214 },
+    { name: 'Inês_C', rating: 1701, rd: 52, games: 187 },
+    { name: 'Pedro_S', rating: 1675, rd: 48, games: 201 },
+    { name: 'Marta_F', rating: 1650, rd: 60, games: 98 },
+    { name: 'Hugo_A', rating: 1634, rd: 55, games: 133 },
+    { name: 'Sofia_R', rating: 1622, rd: 58, games: 120 },
+    { name: 'Rui_M', rating: 1612, rd: 41, games: 176 },
+    { name: 'Tiago_L', rating: 1490, rd: 70, games: 64 },
   ],
-  Clássico: [
-    { name: 'Inês_C', rating: 1722, rd: 62, games: 90, wins: 61 },
-    { name: 'Marta_F', rating: 1690, rd: 66, games: 74, wins: 55 },
-    { name: 'Rui_M', rating: 1580, rd: 72, games: 40, wins: 48 },
+  Classical: [
+    { name: 'Inês_C', rating: 1722, rd: 62, games: 90 },
+    { name: 'Marta_F', rating: 1690, rd: 66, games: 74 },
+    { name: 'Rui_M', rating: 1580, rd: 72, games: 40 },
   ],
 }
 
-const players = computed(() => rankings[mode.value])
-const myIndex = computed(() => players.value.findIndex((p) => p.name === myName))
+const liveRankings = ref({})
+const rankings = computed(() => ({ ...fallbackRankings, ...liveRankings.value }))
+const players = computed(() => rankings.value[mode.value] ?? [])
+const myName = computed(() => authStore.currentUser?.name ?? 'Rui_M')
+const myIndex = computed(() => players.value.findIndex((player) => player.name === myName.value))
 const me = computed(() => players.value[myIndex.value])
+
+const formatKeys = {
+  Blitz: 'blitz',
+  Rapid: 'rapid',
+  Classical: 'classical',
+}
+
+const loadRankings = async () => {
+  await Promise.all(
+    Object.entries(formatKeys).map(async ([label, key]) => {
+      try {
+        const response = await fetch(`${apiBaseURL}/ladder?format=${key}`, {
+          headers: { Accept: 'application/json' },
+        })
+
+        if (!response.ok) return
+
+        const payload = await response.json()
+        const rows = payload.data ?? []
+
+        if (rows.length === 0) return
+
+        liveRankings.value = {
+          ...liveRankings.value,
+          [label]: rows.map((row) => ({
+            name: row.user?.name ?? row.name ?? 'Jogador',
+            rating: Number(row.rating) || 0,
+            rd: Number(row.rating_deviation) || 0,
+            games: Number(row.games_played) || 0,
+          })),
+        }
+      } catch {
+        // Keep the demo data when the API is unavailable.
+      }
+    }),
+  )
+}
+
+const tierFor = (rating) => {
+  if (rating >= 1800) return 'Diamante'
+  if (rating >= 1600) return 'Platina'
+  if (rating >= 1400) return 'Ouro'
+  if (rating >= 1200) return 'Prata'
+
+  return 'Bronze'
+}
+
+const tierClass = (rating) => {
+  if (rating >= 1800) return 'bg-[#E7E3FF] text-[#4B3F9E]'
+  if (rating >= 1600) return 'bg-[#DFF2F2] text-[#2F6F6F]'
+  if (rating >= 1400) return 'bg-[#FBEFC4] text-[#8A6A00]'
+  if (rating >= 1200) return 'bg-[#E8ECEF] text-[#5B6770]'
+
+  return 'bg-[#F3E1D3] text-[#8A4B23]'
+}
+
+onMounted(loadRankings)
 </script>
 
 <template>
@@ -40,6 +102,10 @@ const me = computed(() => players.value[myIndex.value])
     <h1 class="text-3xl font-extrabold">Ranking</h1>
 
     <FilterTabs v-model="mode" :options="modes" />
+
+    <p class="text-sm text-muted-foreground">
+      Cada formato tem o seu próprio Elo: Blitz, Rapid e Classical.
+    </p>
 
     <section class="rounded-xl border bg-card p-5">
       <h2 class="mb-2 text-base font-bold">Top {{ players.length }} · {{ mode }}</h2>
@@ -50,23 +116,30 @@ const me = computed(() => players.value[myIndex.value])
             <tr>
               <th class="py-2 pr-3">#</th>
               <th class="py-2 pr-3">Jogador</th>
-              <th class="py-2 pr-3">Rating (±RD)</th>
-              <th class="py-2 pr-3">Jogos</th>
-              <th class="py-2">Vitórias</th>
+              <th class="py-2 pr-3">Elo</th>
+              <th class="py-2 pr-3">Tier</th>
+              <th class="py-2">Jogos</th>
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="(player, index) in players"
-              :key="player.name"
+              :key="`${mode}-${player.name}`"
               class="border-t"
               :class="{ 'font-bold': player.name === myName }"
             >
               <td class="py-2.5 pr-3">{{ index + 1 }}.º</td>
               <td class="py-2.5 pr-3">{{ player.name }}</td>
               <td class="py-2.5 pr-3 tabular-nums">{{ player.rating }} ±{{ player.rd }}</td>
-              <td class="py-2.5 pr-3 tabular-nums">{{ player.games }}</td>
-              <td class="py-2.5 tabular-nums">{{ player.wins }}%</td>
+              <td class="py-2.5 pr-3">
+                <span
+                  class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                  :class="tierClass(player.rating)"
+                >
+                  {{ tierFor(player.rating) }}
+                </span>
+              </td>
+              <td class="py-2.5 tabular-nums">{{ player.games }}</td>
             </tr>
           </tbody>
         </table>

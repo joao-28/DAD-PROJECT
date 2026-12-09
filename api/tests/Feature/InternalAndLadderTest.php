@@ -53,6 +53,9 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->and($black->wallet->fresh()->balance)->toBe(500)
         ->and($white->fresh()->rating)->toBeGreaterThan(1300)
         ->and($black->fresh()->rating)->toBeLessThan(1300)
+        ->and($white->fresh()->rating_blitz)->toBeGreaterThan(1300)
+        ->and($white->fresh()->rating_rapid)->toBe(1300)
+        ->and($white->fresh()->rating_classical)->toBe(1300)
         ->and(RatingHistory::query()->count())->toBe(2);
 
     $this->withHeader('X-Internal-Token', 'secret-token')
@@ -74,6 +77,23 @@ test('the ladder returns players ordered by rating with positions', function () 
         ->assertJsonPath('data.0.position', 1)
         ->assertJsonPath('data.1.user.id', $low->id)
         ->assertJsonPath('data.1.position', 2);
+});
+
+test('the ladder can be filtered by rating format', function () {
+    $blitz = User::factory()->create(['rating_blitz' => 1500, 'rating_rapid' => 1200]);
+    $rapid = User::factory()->create(['rating_blitz' => 1200, 'rating_rapid' => 1600]);
+
+    $this->getJson('/api/ladder?format=blitz')
+        ->assertOk()
+        ->assertJsonPath('data.0.user.id', $blitz->id)
+        ->assertJsonPath('data.0.format', 'blitz')
+        ->assertJsonPath('data.0.rating', 1500);
+
+    $this->getJson('/api/ladder?format=rapid')
+        ->assertOk()
+        ->assertJsonPath('data.0.user.id', $rapid->id)
+        ->assertJsonPath('data.0.format', 'rapid')
+        ->assertJsonPath('data.0.rating', 1600);
 });
 
 test('rating history is public by user id and private by default', function () {

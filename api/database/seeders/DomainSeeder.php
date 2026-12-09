@@ -393,18 +393,26 @@ class DomainSeeder extends Seeder
             default => 0,
         };
 
+        $format = User::normalizeRatingFormat((string) $game->time_control);
         $whiteBefore = (int) $white->rating;
         $blackBefore = (int) $black->rating;
         $whiteDeviation = (int) $white->rating_deviation;
         $blackDeviation = (int) $black->rating_deviation;
+        $whiteFormatBefore = $white->ratingForFormat($format);
+        $blackFormatBefore = $black->ratingForFormat($format);
+        $whiteFormatAfter = max(100, $whiteFormatBefore + $whiteDelta);
+        $blackFormatAfter = max(100, $blackFormatBefore + $blackDelta);
+        $whiteDeviationAfter = max(30, $whiteDeviation - 4);
+        $blackDeviationAfter = max(30, $blackDeviation - 4);
 
         RatingHistory::query()->create([
             'user_id' => $white->id,
             'game_id' => $game->id,
-            'rating_before' => $whiteBefore,
-            'rating_after' => max(100, $whiteBefore + $whiteDelta),
+            'format' => $format,
+            'rating_before' => $whiteFormatBefore,
+            'rating_after' => $whiteFormatAfter,
             'rating_deviation_before' => $whiteDeviation,
-            'rating_deviation_after' => max(30, $whiteDeviation - 4),
+            'rating_deviation_after' => $whiteDeviationAfter,
             'volatility_before' => $white->rating_volatility,
             'volatility_after' => $white->rating_volatility,
         ]);
@@ -412,22 +420,27 @@ class DomainSeeder extends Seeder
         RatingHistory::query()->create([
             'user_id' => $black->id,
             'game_id' => $game->id,
-            'rating_before' => $blackBefore,
-            'rating_after' => max(100, $blackBefore + $blackDelta),
+            'format' => $format,
+            'rating_before' => $blackFormatBefore,
+            'rating_after' => $blackFormatAfter,
             'rating_deviation_before' => $blackDeviation,
-            'rating_deviation_after' => max(30, $blackDeviation - 4),
+            'rating_deviation_after' => $blackDeviationAfter,
             'volatility_before' => $black->rating_volatility,
             'volatility_after' => $black->rating_volatility,
         ]);
 
         $white->update([
             'rating' => max(100, $whiteBefore + $whiteDelta),
-            'rating_deviation' => max(30, $whiteDeviation - 4),
+            'rating_deviation' => $whiteDeviationAfter,
+            'rating_'.$format => $whiteFormatAfter,
+            'rating_'.$format.'_deviation' => $whiteDeviationAfter,
         ]);
 
         $black->update([
             'rating' => max(100, $blackBefore + $blackDelta),
-            'rating_deviation' => max(30, $blackDeviation - 4),
+            'rating_deviation' => $blackDeviationAfter,
+            'rating_'.$format => $blackFormatAfter,
+            'rating_'.$format.'_deviation' => $blackDeviationAfter,
         ]);
     }
 }

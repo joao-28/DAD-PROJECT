@@ -1,8 +1,19 @@
 <script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
+
+const route = useRoute()
+const isRanked = computed(() => route.query.modo === 'ranked')
+const gameLabel = computed(() => (isRanked.value ? 'Partida ranked' : 'Partida casual'))
+const gameDetails = computed(() =>
+  isRanked.value
+    ? 'Só rating · 37 a assistir'
+    : 'Sem entrada · Joga por diversão · 37 a assistir',
+)
 
 // Example data, to be replaced by the WebSocket server later
 const opponent = { name: 'Ana_P', rating: 1588, time: '04:32' }
@@ -26,9 +37,9 @@ const moves = [
 
     <aside class="flex max-w-[360px] flex-[1_1_300px] flex-col gap-4">
       <section class="rounded-xl border bg-card p-5">
-        <h2 class="mb-2 text-base font-bold">Partida ranked</h2>
+        <h2 class="mb-2 text-base font-bold">{{ gameLabel }}</h2>
         <p class="text-sm text-muted-foreground">
-          Grátis · Só rating · 37 a assistir
+          {{ gameDetails }}
         </p>
       </section>
 

@@ -101,13 +101,13 @@ class TournamentController extends Controller
             ]);
         }
 
-        if ($tournament->min_rating !== null && $user->rating < $tournament->min_rating) {
+        if ($tournament->min_rating !== null && $user->ratingForFormat((string) $tournament->time_control) < $tournament->min_rating) {
             throw ValidationException::withMessages([
                 'tournament' => ['Your rating is below the minimum for this tournament.'],
             ]);
         }
 
-        if ($tournament->max_rating !== null && $user->rating > $tournament->max_rating) {
+        if ($tournament->max_rating !== null && $user->ratingForFormat((string) $tournament->time_control) > $tournament->max_rating) {
             throw ValidationException::withMessages([
                 'tournament' => ['Your rating is above the maximum for this tournament.'],
             ]);

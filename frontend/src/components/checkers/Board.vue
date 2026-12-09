@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch, onWatcherCleanup } from 'vue'
+import { computed, ref, watch, onWatcherCleanup, onMounted, onUnmounted } from 'vue'
 import {
   generateBoard,
   getLegalMoves,
@@ -10,11 +10,24 @@ import {
   createForcaState,
   updateForcaState
 } from '@/lib/gamelogic'
+import { chooseBotMove } from '@/lib/bot'
 
 const props = defineProps({
   playerColor: {
     type: String,
     default: 'white',
+  },
+  mode: {
+    type: String,
+    default: 'bot',
+  },
+  difficulty: {
+    type: String,
+    default: 'medium',
+  },
+  timeControl: {
+    type: Object,
+    default: null,
   },
 })
 
@@ -37,17 +50,25 @@ const otherColor = (color) => {
   return color === 'white' ? 'black' : 'white'
 }
 
-const isPlayerTurn = computed(() =>
-  !winner.value &&
-  !drawReason.value &&
-  currentTurn.value === props.playerColor,
-)
+const colorLabel = (color) => (color === 'white' ? 'brancas' : 'pretas')
+
+const isLocal = computed(() => props.mode === 'local')
+
+const isPlayerTurn = computed(() => {
+  if (winner.value || drawReason.value) return false
+
+  return isLocal.value || currentTurn.value === props.playerColor
+})
 
 const gameStatus = computed(() => {
   if (winner.value) {
+    if (isLocal.value) {
+      return `As ${colorLabel(winner.value)} ganharam!`
+    }
+
     return winner.value === props.playerColor
       ? 'Ganhaste!'
-      : 'O computador ganhou.'
+      : 'O bot ganhou.'
   }
 
   if (drawReason.value === 'threefold_repetition') {
@@ -55,32 +76,106 @@ const gameStatus = computed(() => {
   }
 
   if (drawReason.value === 'twenty_moves') {
-  return 'Empate pela regra dos 20 lances.'
-}
+    return 'Empate pela regra dos 20 lances.'
+  }
 
-if (drawReason.value === 'forca') {
-  return 'Empate pela regra da forçada.'
-}
+  if (drawReason.value === 'forca') {
+    return 'Empate pela regra da forçada.'
+  }
+
+  if (isLocal.value) {
+    return `Vez das ${colorLabel(currentTurn.value)}.`
+  }
 
   return isPlayerTurn.value
     ? 'A tua vez.'
-    : 'O computador está a jogar…'
+    : 'O bot está a jogar…'
 })
 
+const hasClock = computed(() => Boolean(props.timeControl))
+
+const initialSeconds = computed(() => {
+  if (!props.timeControl) return null
+
+  return Math.max(0, Math.round(Number(props.timeControl.minutes ?? 0) * 60))
+})
+
+const timeLeft = ref({
+  white: initialSeconds.value,
+  black: initialSeconds.value,
+})
+
+let clockId = null
+
+const formatClock = (color) => {
+  const seconds = timeLeft.value[color]
+
+  if (seconds === null || seconds === undefined) return '--:--'
+
+  const safe = Math.max(0, seconds)
+  const minutes = Math.floor(safe / 60)
+  const rest = safe % 60
+
+  return `${minutes}:${String(rest).padStart(2, '0')}`
+}
+
+const stopClock = () => {
+  if (clockId !== null) {
+    clearInterval(clockId)
+    clockId = null
+  }
+}
+
+const tickClock = () => {
+  if (winner.value || drawReason.value) {
+    stopClock()
+    return
+  }
+
+  const turn = currentTurn.value
+  const remaining = timeLeft.value[turn]
+
+  if (remaining === null || remaining === undefined) return
+
+  timeLeft.value[turn] = remaining - 1
+
+  if (timeLeft.value[turn] <= 0) {
+    timeLeft.value[turn] = 0
+    winner.value = otherColor(turn)
+    stopClock()
+  }
+}
+
+onMounted(() => {
+  if (hasClock.value) {
+    clockId = setInterval(tickClock, 1000)
+  }
+})
+
+onUnmounted(stopClock)
 
 const finishMove = (nextBoard) => {
-  const nextTurn = otherColor(currentTurn.value)
+  const mover = currentTurn.value
+  const nextTurn = otherColor(mover)
+
+  if (hasClock.value) {
+    const increment = Number(props.timeControl.increment ?? 0)
+
+    if (increment > 0) {
+      timeLeft.value[mover] = (timeLeft.value[mover] ?? 0) + increment
+    }
+  }
 
   twentyMoveCounts.value = updateTwentyMoveCounts(
     board.value,
     nextBoard,
-    currentTurn.value,
+    mover,
     twentyMoveCounts.value,
   )
 
   forca.value = updateForcaState(
     nextBoard,
-    currentTurn.value,
+    mover,
     forca.value,
   )
 
@@ -105,7 +200,7 @@ const displayOrder = computed(() => {
 
 const legalMoves = computed(() =>
   isPlayerTurn.value
-    ? getLegalMoves(board.value, props.playerColor)
+    ? getLegalMoves(board.value, currentTurn.value)
     : [],
 )
 const requiredCaptures = computed(() =>
@@ -189,13 +284,13 @@ const selectPiece = (row, col) => {
       // Só aplica a jogada quando o percurso estiver completo.
       const nextBoard = applyMove(
         board.value,
-        props.playerColor,
+        currentTurn.value,
         nextPath,
       )
 
       if (nextBoard) {
         finishMove(nextBoard)
-    }
+      }
     } else {
       selectedPath.value = nextPath
     }
@@ -208,7 +303,7 @@ const selectPiece = (row, col) => {
 
   const piece = board.value[row][col]
 
-  if (!piece || piece.color !== props.playerColor || isSelected(row, col)) {
+  if (!piece || piece.color !== currentTurn.value || isSelected(row, col)) {
     selectedPath.value = []
     return
   }
@@ -219,6 +314,7 @@ const selectPiece = (row, col) => {
 
   selectedPath.value = canMove ? [{ row, col }] : []
 }
+
 watch(
   currentTurn,
   (turn) => {
@@ -229,12 +325,13 @@ watch(
     // Verifica primeiro se alguém perdeu.
     if (moves.length === 0) {
       winner.value = otherColor(turn)
+      stopClock()
       return
     }
-    
-    if (forca.value.active && forca.value.moves >= 12) 
-    {
+
+    if (forca.value.active && forca.value.moves >= 12) {
       drawReason.value = 'forca'
+      stopClock()
       return
     }
 
@@ -242,18 +339,20 @@ watch(
 
     if ((positionCounts.get(key) ?? 0) >= 3) {
       drawReason.value = 'threefold_repetition'
+      stopClock()
       return
     }
 
     if (
       isTwentyMoveEndgame(board.value) &&
       twentyMoveCounts.value.white >= 20 &&
-      twentyMoveCounts.value.black >= 20)     
-      {
-        drawReason.value = 'twenty_moves'
-        return
-      }
-    if (turn === props.playerColor) return
+      twentyMoveCounts.value.black >= 20) {
+      drawReason.value = 'twenty_moves'
+      stopClock()
+      return
+    }
+
+    if (isLocal.value || turn === props.playerColor) return
 
     const timer = setTimeout(() => {
       if (
@@ -262,7 +361,9 @@ watch(
         currentTurn.value !== turn
       ) return
 
-      const move = moves[Math.floor(Math.random() * moves.length)]
+      const move = chooseBotMove(board.value, turn, props.difficulty)
+
+      if (!move) return
 
       const nextBoard = applyMove(
         board.value,
@@ -282,6 +383,31 @@ watch(
 </script>
 
 <template>
+  <div
+    v-if="hasClock"
+    class="mx-auto mb-3 flex max-w-[560px] items-center justify-between gap-3 text-sm font-semibold"
+  >
+    <span
+      class="rounded-md border px-3 py-1 tabular-nums"
+      :class="
+        !winner && !drawReason && currentTurn === 'white'
+          ? 'border-primary bg-secondary text-primary'
+          : 'border-border text-muted-foreground'
+      "
+    >
+      Brancas · {{ formatClock('white') }}
+    </span>
+    <span
+      class="rounded-md border px-3 py-1 tabular-nums"
+      :class="
+        !winner && !drawReason && currentTurn === 'black'
+          ? 'border-primary bg-secondary text-primary'
+          : 'border-border text-muted-foreground'
+      "
+    >
+      Pretas · {{ formatClock('black') }}
+    </span>
+  </div>
   <p class="text-center font-semibold" aria-live="polite">
      {{ gameStatus }}
   </p>
@@ -388,8 +514,8 @@ watch(
 
 .piece.must-capture {
   box-shadow:
-    0 0 0 4px #4F7A35,
-    0 0 12px rgb(79 122 53 / 55%),
+    0 0 0 4px #facc15,
+    0 0 12px rgb(250 204 21 / 60%),
     0 3px 4px rgb(0 0 0 / 30%);
 }
 

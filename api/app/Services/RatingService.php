@@ -9,9 +9,9 @@ use App\Models\User;
 /**
  * Glicko-1 rating update (rating + rating deviation, constant volatility).
  *
- * This is the algorithm assumed by the current schema. The team still has to
- * confirm Glicko vs classic Elo and the initial values; until then this service
- * is the single place where the formula lives.
+ * Each format (blitz, rapid, classical) keeps its own rating. The legacy
+ * users.rating column is still updated as an overall rating so existing
+ * consumers keep working while the UI migrates to format-specific ladders.
  */
 class RatingService
 {
@@ -44,18 +44,50 @@ class RatingService
             return;
         }
 
+        $format = User::normalizeRatingFormat((string) $game->time_control);
+
         $white = $game->whitePlayer()->firstOrFail();
         $black = $game->blackPlayer()->firstOrFail();
 
-        $whiteAfter = $this->update($white, $black, $whiteScore);
-        $blackAfter = $this->update($black, $white, 1 - $whiteScore);
+        $whiteFormatBefore = $this->snapshot($white, $format);
+        $blackFormatBefore = $this->snapshot($black, $format);
+
+        $whiteAfter = $this->update(
+            $whiteFormatBefore['rating'],
+            $whiteFormatBefore['deviation'],
+            $blackFormatBefore['rating'],
+            $whiteScore,
+        );
+
+        $blackAfter = $this->update(
+            $blackFormatBefore['rating'],
+            $blackFormatBefore['deviation'],
+            $whiteFormatBefore['rating'],
+            1 - $whiteScore,
+        );
+
+        // Keep the legacy overall rating in sync for older API consumers.
+        $whiteOverall = $this->update(
+            (int) $white->rating,
+            (int) $white->rating_deviation,
+            (int) $black->rating,
+            $whiteScore,
+        );
+
+        $blackOverall = $this->update(
+            (int) $black->rating,
+            (int) $black->rating_deviation,
+            (int) $white->rating,
+            1 - $whiteScore,
+        );
 
         RatingHistory::query()->create([
             'user_id' => $white->id,
             'game_id' => $game->id,
-            'rating_before' => $white->rating,
+            'format' => $format,
+            'rating_before' => $whiteFormatBefore['rating'],
             'rating_after' => $whiteAfter['rating'],
-            'rating_deviation_before' => $white->rating_deviation,
+            'rating_deviation_before' => $whiteFormatBefore['deviation'],
             'rating_deviation_after' => $whiteAfter['deviation'],
             'volatility_before' => $white->rating_volatility,
             'volatility_after' => $white->rating_volatility,
@@ -64,42 +96,57 @@ class RatingService
         RatingHistory::query()->create([
             'user_id' => $black->id,
             'game_id' => $game->id,
-            'rating_before' => $black->rating,
+            'format' => $format,
+            'rating_before' => $blackFormatBefore['rating'],
             'rating_after' => $blackAfter['rating'],
-            'rating_deviation_before' => $black->rating_deviation,
+            'rating_deviation_before' => $blackFormatBefore['deviation'],
             'rating_deviation_after' => $blackAfter['deviation'],
             'volatility_before' => $black->rating_volatility,
             'volatility_after' => $black->rating_volatility,
         ]);
 
         $white->update([
-            'rating' => $whiteAfter['rating'],
-            'rating_deviation' => $whiteAfter['deviation'],
+            'rating_'.$format => $whiteAfter['rating'],
+            'rating_'.$format.'_deviation' => $whiteAfter['deviation'],
+            'rating' => $whiteOverall['rating'],
+            'rating_deviation' => $whiteOverall['deviation'],
         ]);
 
         $black->update([
-            'rating' => $blackAfter['rating'],
-            'rating_deviation' => $blackAfter['deviation'],
+            'rating_'.$format => $blackAfter['rating'],
+            'rating_'.$format.'_deviation' => $blackAfter['deviation'],
+            'rating' => $blackOverall['rating'],
+            'rating_deviation' => $blackOverall['deviation'],
         ]);
     }
 
     /**
      * @return array{rating: int, deviation: int}
      */
-    private function update(User $player, User $opponent, float $score): array
+    private function snapshot(User $player, string $format): array
     {
-        $deviation = (float) $player->rating_deviation;
-        $g = $this->g($deviation);
-        $expected = $this->expected((int) $player->rating, (int) $opponent->rating, $g);
+        return [
+            'rating' => $player->ratingForFormat($format),
+            'deviation' => $player->ratingDeviationForFormat($format),
+        ];
+    }
+
+    /**
+     * @return array{rating: int, deviation: int}
+     */
+    private function update(int $rating, int $deviation, int $opponentRating, float $score): array
+    {
+        $g = $this->g((float) $deviation);
+        $expected = $this->expected($rating, $opponentRating, $g);
 
         $dSquared = 1.0 / (self::Q ** 2 * $g ** 2 * $expected * (1 - $expected));
         $denominator = (1.0 / ($deviation ** 2)) + (1.0 / $dSquared);
 
-        $rating = $player->rating + (self::Q / $denominator) * $g * ($score - $expected);
+        $newRating = $rating + (self::Q / $denominator) * $g * ($score - $expected);
         $newDeviation = sqrt(1.0 / $denominator);
 
         return [
-            'rating' => max(self::MIN_RATING, (int) round($rating)),
+            'rating' => max(self::MIN_RATING, (int) round($newRating)),
             'deviation' => (int) round(min(self::MAX_DEVIATION, max(self::MIN_DEVIATION, $newDeviation))),
         ];
     }
