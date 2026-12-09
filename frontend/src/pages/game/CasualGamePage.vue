@@ -1,0 +1,374 @@
+<script setup>
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { Button } from '@/components/ui/button'
+import { toast } from 'vue-sonner'
+import Board from '@/components/checkers/Board.vue'
+import MatchLayout from '@/components/game/MatchLayout.vue'
+import PlayerBar from '@/components/game/PlayerBar.vue'
+import InfoCard from '@/components/home/InfoCard.vue'
+import { timeControlLabel, useGameStore } from '@/stores/game'
+import { useSocketStore } from '@/stores/socket'
+
+const route = useRoute()
+const router = useRouter()
+const socketStore = useSocketStore()
+const gameStore = useGameStore()
+
+const loading = ref(true)
+const now = ref(Date.now())
+let clockId = null
+
+const game = computed(() => gameStore.game)
+const myColor = computed(() => gameStore.myColor)
+const isPlayer = computed(() => myColor.value !== null)
+
+const topColor = computed(() =>
+  gameStore.isSpectator ? 'black' : gameStore.opponentColor,
+)
+const bottomColor = computed(() =>
+  gameStore.isSpectator ? 'white' : myColor.value,
+)
+
+const playerName = (color) => {
+  const player = gameStore.playerAt(color)
+
+  if (!player) return color === 'white' ? 'Brancas' : 'Pretas'
+
+  return `${player.name}${player.guest ? ' (convidado)' : ''}`
+}
+
+const formatTime = (seconds) => {
+  if (seconds === null || seconds === undefined) return null
+
+  const safe = Math.max(0, Math.floor(seconds))
+  const minutes = Math.floor(safe / 60)
+
+  return `${minutes}:${String(safe % 60).padStart(2, '0')}`
+}
+
+const remainingFor = (color) => {
+  const state = game.value
+
+  if (!state?.timeLeft) return null
+
+  const base = state.timeLeft[color] ?? 0
+
+  if (
+    state.status !== 'playing' ||
+    state.turn !== color ||
+    !state.turnStartedAt
+  ) {
+    return base
+  }
+
+  const elapsed = (now.value - state.turnStartedAt) / 1000
+
+  return Math.max(0, base - elapsed)
+}
+
+const topTime = computed(() => formatTime(remainingFor(topColor.value)))
+const bottomTime = computed(() => formatTime(remainingFor(bottomColor.value)))
+
+const title = computed(() => {
+  if (!game.value) return 'Partida casual'
+  if (gameStore.isSpectator) return 'A assistir · Casual'
+
+  return 'Partida casual'
+})
+
+const details = computed(() => {
+  if (!game.value) return ''
+
+  const base = timeControlLabel(game.value.timeControl)
+
+  return gameStore.isSpectator
+    ? `${base} · Estás a assistir`
+    : `${base} · Sem entrada · Não altera o rating`
+})
+
+const drawOfferIsMine = computed(() => {
+  const offer = game.value?.drawOffer
+
+  return offer !== null && offer !== undefined && String(offer) === gameStore.myID
+})
+
+const drawOfferIsIncoming = computed(() => {
+  const offer = game.value?.drawOffer
+
+  return (
+    isPlayer.value &&
+    offer !== null &&
+    offer !== undefined &&
+    String(offer) !== gameStore.myID
+  )
+})
+
+const reasonLabel = (reason) => {
+  const labels = {
+    capture_all: 'todas as peças capturadas',
+    blocked: 'sem jogadas legais',
+    resign: 'desistência',
+    timeout: 'tempo esgotado',
+    agreement: 'acordo mútuo',
+    forca: 'regra da forçada',
+    threefold_repetition: 'repetição de posição',
+    twenty_moves: 'regra dos 20 lances',
+  }
+
+  return labels[reason] ?? reason ?? ''
+}
+
+const resultText = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return ''
+
+  if (state.result === 'draw') {
+    return `Empate — ${reasonLabel(state.resultReason)}.`
+  }
+
+  const suffix = state.resultReason
+    ? ` (${reasonLabel(state.resultReason)})`
+    : ''
+
+  if (gameStore.isSpectator) {
+    const winnerLabel = state.winner === 'white' ? 'Brancas' : 'Pretas'
+
+    return `${winnerLabel} ganharam${suffix}.`
+  }
+
+  return state.winner === myColor.value
+    ? `Ganhaste${suffix}.`
+    : `Perdeste${suffix}.`
+})
+
+const statusMessage = computed(() => {
+  const state = game.value
+
+  if (!state) return ''
+
+  if (state.status === 'waiting') {
+    return isPlayer.value
+      ? 'À espera que alguém entre na tua mesa.'
+      : 'À espera de oponente.'
+  }
+
+  if (state.status === 'playing') {
+    return state.turn === myColor.value ? 'A tua vez.' : 'Vez do oponente.'
+  }
+
+  return resultText.value
+})
+
+const moveRows = computed(() => {
+  const state = game.value
+
+  if (!state) return []
+
+  return [
+    { label: 'Estado', value: state.status === 'playing' ? 'A decorrer' : state.status === 'waiting' ? 'À espera' : 'Terminada' },
+    { label: 'Jogadas', value: String(state.moves) },
+    { label: 'Tempo', value: timeControlLabel(state.timeControl) },
+  ]
+})
+
+const onMove = (path) => {
+  gameStore.makeMove(path)
+}
+
+const resign = async () => {
+  if (!window.confirm('Desistir desta partida?')) return
+
+  const ack = await gameStore.resign()
+
+  if (!ack.ok) toast.error('Não foi possível desistir.')
+}
+
+const offerDraw = async () => {
+  const ack = await gameStore.offerDraw()
+
+  if (ack.ok) {
+    toast.success('Proposta de empate enviada.')
+  } else {
+    toast.error('Não foi possível propor empate.')
+  }
+}
+
+const respondDraw = async (accept) => {
+  const ack = await gameStore.respondDraw(accept)
+
+  if (!ack.ok) toast.error('Não foi possível responder ao empate.')
+}
+
+const cancelTable = async () => {
+  const ack = await gameStore.cancelGame()
+
+  if (ack.ok) {
+    router.push('/jogar')
+  } else {
+    toast.error('Não foi possível cancelar a mesa.')
+  }
+}
+
+const backToLobby = () => {
+  gameStore.leaveGame()
+  router.push('/jogar')
+}
+
+const enter = async () => {
+  const id = Number(route.params.id)
+
+  if (!Number.isFinite(id) || id <= 0) {
+    loading.value = false
+
+    return
+  }
+
+  const wantsToSpectate = route.query.espetador === '1'
+  const ok = wantsToSpectate
+    ? await gameStore.spectateGame(id)
+    : await gameStore.joinGame(id)
+
+  loading.value = false
+
+  if (!ok) {
+    toast.error('Não foi possível entrar na partida.')
+  }
+}
+
+onMounted(() => {
+  socketStore.init()
+  gameStore.init()
+  enter()
+
+  clockId = setInterval(() => {
+    now.value = Date.now()
+  }, 250)
+})
+
+onUnmounted(() => {
+  if (clockId !== null) clearInterval(clockId)
+  gameStore.leaveGame()
+})
+
+// React to direct navigation between two games without remounting the page.
+watch(
+  () => route.params.id,
+  (id, previous) => {
+    if (id !== previous) enter()
+  },
+)
+
+// Surface server-side rejections (illegal move, wrong turn, ...).
+watch(
+  () => gameStore.lastError,
+  (error) => {
+    if (error?.message) toast.error(error.message)
+  },
+)
+</script>
+
+<template>
+  <div v-if="loading" class="mx-auto max-w-xl px-4 py-16 text-center text-muted-foreground">
+    A entrar na partida…
+  </div>
+
+  <div
+    v-else-if="!game"
+    class="mx-auto max-w-xl px-4 py-16 text-center"
+  >
+    <p class="text-lg font-bold">Partida indisponível</p>
+    <p class="mt-2 text-sm text-muted-foreground">
+      Pode já ter terminado ou o servidor de jogo está inacessível.
+    </p>
+    <Button class="mt-6" @click="backToLobby">Voltar ao lobby</Button>
+  </div>
+
+  <MatchLayout v-else :title="title" :details="details">
+    <template #board>
+      <PlayerBar :name="playerName(topColor)" :time="topTime" />
+      <Board
+        :player-color="bottomColor"
+        :network-state="game"
+        class="!my-1"
+        @move="onMove"
+      />
+      <PlayerBar :name="playerName(bottomColor)" :time="bottomTime" />
+    </template>
+
+    <template #notice>
+      <div
+        v-if="game.status === 'waiting'"
+        role="status"
+        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
+      >
+        {{ statusMessage }} Partilha o endereço desta página com o teu
+        adversário.
+      </div>
+
+      <div
+        v-else-if="game.status === 'finished'"
+        role="status"
+        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
+      >
+        {{ statusMessage }}
+      </div>
+
+      <div
+        v-else-if="drawOfferIsIncoming"
+        role="status"
+        class="flex flex-wrap items-center gap-3 rounded-xl border border-[#E0C9A0] bg-[#FBF4E6] px-4 py-3.5 text-sm font-semibold"
+      >
+        O oponente propõe empate.
+        <span class="flex gap-2">
+          <Button size="sm" @click="respondDraw(true)">Aceitar</Button>
+          <Button size="sm" variant="outline" @click="respondDraw(false)">
+            Recusar
+          </Button>
+        </span>
+      </div>
+
+      <div
+        v-else-if="drawOfferIsMine"
+        role="status"
+        class="rounded-xl border px-4 py-3.5 text-sm font-semibold text-muted-foreground"
+      >
+        Proposta de empate enviada. À espera de resposta…
+      </div>
+    </template>
+
+    <InfoCard title="Partida" :rows="moveRows" />
+
+    <div class="flex flex-wrap gap-3">
+      <template v-if="game.status === 'waiting' && isPlayer">
+        <Button size="lg" variant="outline" class="border-foreground" @click="cancelTable">
+          Cancelar mesa
+        </Button>
+      </template>
+
+      <template v-else-if="game.status === 'playing' && isPlayer">
+        <Button
+          size="lg"
+          variant="outline"
+          class="border-foreground"
+          :disabled="game.drawOffer !== null && game.drawOffer !== undefined"
+          @click="offerDraw"
+        >
+          Propor empate
+        </Button>
+        <Button size="lg" variant="outline" class="border-foreground" @click="resign">
+          Desistir
+        </Button>
+      </template>
+
+      <Button
+        v-if="game.status === 'finished' || !isPlayer"
+        size="lg"
+        @click="backToLobby"
+      >
+        Voltar ao lobby
+      </Button>
+    </div>
+  </MatchLayout>
+</template>

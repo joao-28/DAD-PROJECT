@@ -54,7 +54,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::apiResource('users', UserController::class);
 });
 
-Route::middleware('internal')->post(
-    'internal/games/{game}/finish',
-    [InternalGameController::class, 'finish'],
-);
+Route::middleware('internal')->group(function () {
+    Route::post('internal/games', [InternalGameController::class, 'store']);
+    Route::post('internal/games/{game}/finish', [InternalGameController::class, 'finish']);
+});

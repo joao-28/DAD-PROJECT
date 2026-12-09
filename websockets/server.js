@@ -3,10 +3,12 @@ import { Server } from "socket.io"
 
 import { config } from "./config.js"
 import { handleConnectionEvents } from "./events/connection.js"
+import { handleClockTick, handleGameEvents } from "./events/game.js"
 
 export const server = {
     http: null,
     io: null,
+    clock: null,
 }
 
 const handleHttpRequest = (request, response) => {
@@ -33,7 +35,10 @@ export const serverStart = (port = config.port) => {
     server.io.on("connection", (socket) => {
         console.log(`[Connection] New socket ${socket.id}`)
         handleConnectionEvents(server.io, socket)
+        handleGameEvents(server.io, socket)
     })
+
+    server.clock = setInterval(() => handleClockTick(server.io), 1000)
 
     server.http.listen(port, () => {
         console.log(`[Server] HTTP and Socket.IO listening on port ${port}`)

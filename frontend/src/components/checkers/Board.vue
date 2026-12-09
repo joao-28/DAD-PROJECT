@@ -30,7 +30,14 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  // When present, the board is controlled by the WebSocket server.
+  networkState: {
+    type: Object,
+    default: null,
+  },
 })
+
+const emit = defineEmits(['move'])
 
 const board = ref(generateBoard())
 const forca = ref(createForcaState(board.value))
@@ -54,14 +61,50 @@ const otherColor = (color) => {
 const colorLabel = (color) => (color === 'white' ? 'brancas' : 'pretas')
 
 const isLocal = computed(() => props.mode === 'local')
+const isNetwork = computed(() => Boolean(props.networkState))
+
+const activeBoard = computed(() =>
+  isNetwork.value ? props.networkState.board : board.value,
+)
+
+const activeTurn = computed(() =>
+  isNetwork.value ? props.networkState.turn : currentTurn.value,
+)
 
 const isPlayerTurn = computed(() => {
+  if (isNetwork.value) {
+    return (
+      props.networkState.status === 'playing' &&
+      props.networkState.turn === props.playerColor
+    )
+  }
+
   if (winner.value || drawReason.value) return false
 
   return isLocal.value || currentTurn.value === props.playerColor
 })
 
 const gameStatus = computed(() => {
+  if (isNetwork.value) {
+    const state = props.networkState
+
+    if (state.status === 'waiting') return 'À espera de oponente…'
+
+    if (state.status === 'finished') {
+      if (state.result === 'draw') {
+        return drawStatus(state.resultReason)
+      }
+
+      return state.winner === props.playerColor
+        ? 'Ganhaste!'
+        : 'Perdeste.'
+    }
+
+    return state.turn === props.playerColor
+      ? 'A tua vez.'
+      : 'Vez do oponente…'
+  }
+
   if (winner.value) {
     if (isLocal.value) {
       return `As ${colorLabel(winner.value)} ganharam!`
@@ -93,7 +136,27 @@ const gameStatus = computed(() => {
     : 'O bot está a jogar…'
 })
 
-const hasClock = computed(() => Boolean(props.timeControl))
+const drawStatus = (reason) => {
+  if (reason === 'threefold_repetition') {
+    return 'Empate por repetição de posição.'
+  }
+
+  if (reason === 'twenty_moves') {
+    return 'Empate pela regra dos 20 lances.'
+  }
+
+  if (reason === 'forca') {
+    return 'Empate pela regra da forçada.'
+  }
+
+  if (reason === 'agreement') {
+    return 'Empate por acordo mútuo.'
+  }
+
+  return 'Empate.'
+}
+
+const hasClock = computed(() => Boolean(props.timeControl) && !isNetwork.value)
 
 const initialSeconds = computed(() => {
   if (!props.timeControl) return null
@@ -201,7 +264,7 @@ const displayOrder = computed(() => {
 
 const legalMoves = computed(() =>
   isPlayerTurn.value
-    ? getLegalMoves(board.value, currentTurn.value)
+    ? getLegalMoves(activeBoard.value, activeTurn.value)
     : [],
 )
 const requiredCaptures = computed(() =>
@@ -225,9 +288,11 @@ const availableMoves = computed(() => {
 
 // Mostra a peça na posição intermédia durante a captura.
 const displayBoard = computed(() => {
-  if (selectedPath.value.length < 2) return board.value
+  const source = activeBoard.value
 
-  const preview = board.value.map((row) => [...row])
+  if (selectedPath.value.length < 2) return source
+
+  const preview = source.map((row) => [...row])
   const from = selectedPath.value[0]
   const to = selectedPath.value.at(-1)
   const piece = preview[from.row][from.col]
@@ -282,6 +347,14 @@ const selectPiece = (row, col) => {
     )
 
     if (isComplete) {
+      if (isNetwork.value) {
+        // The server is authoritative: send the full path and wait for the
+        // resulting `game-change` event to update the board.
+        emit('move', nextPath)
+        selectedPath.value = []
+        return
+      }
+
       // Só aplica a jogada quando o percurso estiver completo.
       const nextBoard = applyMove(
         board.value,
@@ -302,9 +375,13 @@ const selectPiece = (row, col) => {
   // Depois do primeiro salto, é obrigatório continuar a captura.
   if (selectedPath.value.length > 1) return
 
-  const piece = board.value[row][col]
+  const piece = activeBoard.value[row][col]
 
-  if (!piece || piece.color !== currentTurn.value || isSelected(row, col)) {
+  if (
+    !piece ||
+    piece.color !== activeTurn.value ||
+    isSelected(row, col)
+  ) {
     selectedPath.value = []
     return
   }
@@ -319,6 +396,9 @@ const selectPiece = (row, col) => {
 watch(
   currentTurn,
   (turn) => {
+    // Network games are validated and advanced by the WebSocket server.
+    if (isNetwork.value) return
+
     if (winner.value || drawReason.value) return
 
     const moves = getLegalMoves(board.value, turn)
@@ -380,6 +460,14 @@ watch(
     onWatcherCleanup(() => clearTimeout(timer))
   },
   { immediate: true },
+)
+
+// Discard any half-built selection when the authoritative state changes.
+watch(
+  () => [props.networkState?.turn, props.networkState?.status, props.networkState?.moves],
+  () => {
+    selectedPath.value = []
+  },
 )
 </script>
 

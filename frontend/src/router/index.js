@@ -6,6 +6,8 @@ import RegisterPage from '@/pages/register/RegisterPage.vue'
 import SinglePlayerPage from '@/pages/singleplayer/SinglePlayerPage.vue'
 import ComingSoonPage from '@/pages/ComingSoonPage.vue'
 import GamePage from '@/pages/game/GamePage.vue'
+import LobbyPage from '@/pages/game/LobbyPage.vue'
+import CasualGamePage from '@/pages/game/CasualGamePage.vue'
 import RankingPage from '@/pages/ranking/RankingPage.vue'
 import AssistPage from '@/pages/assist/AssistPage.vue'
 
@@ -65,6 +67,16 @@ const router = createRouter({
       path: '/partida', 
       name: 'partida', 
       component: GamePage 
+    },
+    {
+      path: '/partida/:id',
+      name: 'partida-online',
+      component: CasualGamePage,
+    },
+    {
+      path: '/jogar',
+      name: 'jogar',
+      component: LobbyPage,
     },
   ],
 })

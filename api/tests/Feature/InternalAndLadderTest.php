@@ -20,6 +20,31 @@ test('the internal endpoint rejects requests without the shared secret', functio
         ->assertUnauthorized();
 });
 
+test('the internal endpoint creates an unrated casual game for the WebSocket service', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+
+    $this->postJson('/api/internal/games', [
+        'white_player_id' => $white->id,
+        'black_player_id' => $black->id,
+        'time_control' => 'rapid',
+    ])->assertUnauthorized();
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson('/api/internal/games', [
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'time_control' => 'rapid',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'pending')
+        ->assertJsonPath('data.is_rated', false)
+        ->assertJsonPath('data.white_player.id', $white->id)
+        ->assertJsonPath('data.black_player.id', $black->id);
+});
+
 test('the internal endpoint settles a rated game exactly once without moving money', function () {
     config(['services.internal.token' => 'secret-token']);
 

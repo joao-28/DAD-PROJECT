@@ -25,6 +25,9 @@ services:
     environment:
       PORT: 3000
       CORS_ORIGIN: "*"
+      # The WebSocket service stores finished casual games through the API.
+      API_URL: http://api:8000/api
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-dev-internal-token}
     restart: unless-stopped
 
   frontend:
