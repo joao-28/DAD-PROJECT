@@ -25,7 +25,7 @@ class InternalGameController extends Controller
             'tournament_id' => null,
             'time_control' => $data['time_control'],
             'status' => 'pending',
-            'is_rated' => false,
+            'is_rated' => $data['is_rated'] ?? false,
             'is_public' => $data['is_public'] ?? true,
             'entry_fee' => 0,
             'prize' => 0,

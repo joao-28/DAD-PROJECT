@@ -21,7 +21,7 @@ const links = [
 
 const playLinks = [
   { label: 'Casual', to: '/play' },
-  { label: 'Ranked', to: '/game?mode=ranked' },
+  { label: 'Ranked', to: '/game' },
   { label: 'Treino', to: '/training' },
 ]
 

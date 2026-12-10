@@ -25,14 +25,16 @@ const request = async (path, options = {}) => {
 }
 
 /**
- * Registers a casual game in Laravel so the result can be persisted and the
- * players can find it in their match history. Guests have no user row, so the
- * call is skipped for them.
+ * Registers a game in Laravel so the result can be persisted and the players
+ * can find it in their match history. Ranked games are created with
+ * is_rated=true, which is what makes the settlement service update Elo.
+ * Guests have no user row, so the call is skipped for them.
  */
 export const createRemoteGame = async ({
     whitePlayerID,
     blackPlayerID,
     timeControl,
+    isRated = false,
 }) => {
     if (!isRegisteredID(whitePlayerID) || !isRegisteredID(blackPlayerID)) {
         return null
@@ -45,6 +47,7 @@ export const createRemoteGame = async ({
                 white_player_id: Number(whitePlayerID),
                 black_player_id: Number(blackPlayerID),
                 time_control: timeControl,
+                is_rated: Boolean(isRated),
             }),
         })
 

@@ -132,6 +132,30 @@ export const useGameStore = defineStore('game', () => {
     return ack.gameId
   }
 
+  const findRankedGame = async (timeControl) => {
+    const ack = await emitWithAck('find-ranked-game', { timeControl })
+
+    if (!ack.ok) {
+      const messages = {
+        login_required: 'O ranked exige uma conta registada.',
+        invalid_time_control: 'Formato ranked inválido.',
+      }
+
+      lastError.value = {
+        code: ack.error,
+        message: messages[ack.error] ?? 'Não foi possível entrar na fila ranked.',
+      }
+
+      return null
+    }
+
+    reset()
+    activeGameID.value = ack.gameId
+    spectating.value = false
+
+    return ack.gameId
+  }
+
   const joinGame = async (gameID) => {
     const id = Number(gameID)
 
@@ -236,6 +260,7 @@ export const useGameStore = defineStore('game', () => {
     playerAt,
     init,
     createGame,
+    findRankedGame,
     joinGame,
     spectateGame,
     makeMove,

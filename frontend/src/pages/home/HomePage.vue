@@ -43,7 +43,7 @@ const ranking = [
             <RouterLink to="/training">Treino</RouterLink>
           </Button>
           <Button as-child size="lg" variant="outline" class="border-foreground">
-            <RouterLink to="/game?mode=ranked">Ranked</RouterLink>
+            <RouterLink to="/game">Ranked</RouterLink>
           </Button>
         </div>
       </div>

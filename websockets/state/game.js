@@ -20,8 +20,18 @@ const TIME_CONTROLS = {
     classical: { base: 30 * 60, increment: 0 },
 }
 
+/**
+ * Ranked games always use a clock and one of the Elo-rated formats. The
+ * untimed control and the blitz tiebreak are casual/tournament only.
+ */
+export const RANKED_TIME_CONTROLS = ["blitz", "rapid", "classical"]
+
 export const normalizeTimeControl = (value) => {
     return Object.hasOwn(TIME_CONTROLS, value) ? value : "rapid"
+}
+
+export const isRankedTimeControl = (value) => {
+    return RANKED_TIME_CONTROLS.includes(value)
 }
 
 const otherColor = (color) => (color === "white" ? "black" : "white")
@@ -98,7 +108,7 @@ const finishDraw = (game, reason) => {
     game.turnStartedAt = null
 }
 
-export const createGame = ({ user, timeControl, isPublic, preferredColor }) => {
+export const createGame = ({ user, timeControl, isPublic, preferredColor, rated = false }) => {
     currentGameID++
 
     const color =
@@ -113,6 +123,8 @@ export const createGame = ({ user, timeControl, isPublic, preferredColor }) => {
         dbGameID: null,
         status: "waiting",
         isPublic: Boolean(isPublic),
+        rated: Boolean(rated),
+        mode: rated ? "ranked" : "casual",
         timeControl: normalizeTimeControl(timeControl),
         player1: user,
         player2: null,
@@ -156,11 +168,51 @@ export const getGames = () => [...games.values()]
 export const getPlayingGames = () =>
     [...games.values()].filter((game) => game.status === "playing")
 
+/**
+ * A ranked queue is a waiting ranked table. Pairing players with the same
+ * format is enough for the coursework scope; Laravel applies the Elo update
+ * once the game is finished.
+ */
+export const findWaitingRankedGame = (timeControl, excludeUserID) => {
+    return [...games.values()].find(
+        (game) =>
+            game.rated &&
+            game.status === "waiting" &&
+            game.timeControl === timeControl &&
+            String(game.player1?.id ?? "") !== String(excludeUserID ?? ""),
+    )
+}
+
+/**
+ * Removes any ranked table the user left waiting, so an offline player cannot
+ * be matched into a game they will never play.
+ */
+export const removeWaitingRankedGamesFor = (userID) => {
+    let removed = false
+
+    for (const game of [...games.values()]) {
+        if (
+            game.rated &&
+            game.status === "waiting" &&
+            String(game.player1?.id ?? "") === String(userID)
+        ) {
+            games.delete(game.id)
+            removed = true
+        }
+    }
+
+    return removed
+}
+
 export const joinGame = (gameID, user) => {
     const game = getGame(gameID)
 
     if (!game) {
         return { error: "game_not_found" }
+    }
+
+    if (game.rated && user?.guest) {
+        return { error: "login_required" }
     }
 
     if (isPlayer(game, user)) {
@@ -417,6 +469,8 @@ export const serializeGame = (game) => {
         status: game.status,
         timeControl: game.timeControl,
         isPublic: game.isPublic,
+        rated: game.rated,
+        mode: game.mode,
         players: {
             white: publicUser(game.white),
             black: publicUser(game.black),
@@ -444,6 +498,8 @@ export const serializeLobbyGame = (game) => {
         status: game.status,
         timeControl: game.timeControl,
         isPublic: game.isPublic,
+        rated: game.rated,
+        mode: game.mode,
         players: {
             white: publicUser(game.white),
             black: publicUser(game.black),

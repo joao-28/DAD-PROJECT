@@ -3,9 +3,12 @@ import {
     cancelGame,
     colorOfUser,
     createGame,
+    findWaitingRankedGame,
     getGame,
+    isRankedTimeControl,
     joinGame,
     makeMove,
+    normalizeTimeControl,
     offerDraw,
     removeGame,
     resign,
@@ -70,6 +73,7 @@ const registerRemoteGame = (game) => {
         whitePlayerID: game.white?.id,
         blackPlayerID: game.black?.id,
         timeControl: game.timeControl,
+        isRated: game.rated,
     }).then((gameID) => {
         game.dbGameID = gameID
 
@@ -114,7 +118,7 @@ export const handleGameEvents = (io, socket) => {
         })
 
         socket.join(room(game.id))
-        console.log(`[Game] ${user.name} created casual game ${game.id}`)
+        console.log(`[Game] ${user.name} created ${game.mode} game ${game.id}`)
 
         emitLobby(io)
         emitGame(io, game)
@@ -126,6 +130,80 @@ export const handleGameEvents = (io, socket) => {
 
     socket.on("get-games", () => {
         socket.emit("games", serializeLobby())
+    })
+
+    /**
+     * Ranked queue. A registered player either pairs with a waiting ranked
+     * table of the same format or creates one and waits for the next player.
+     */
+    socket.on("find-ranked-game", (payload = {}, ack) => {
+        const user = getUser(socket.id)
+
+        if (!user) {
+            fail(
+                socket,
+                ack,
+                "not_authenticated",
+                "Entra no lobby antes de procurar uma partida ranked.",
+            )
+
+            return
+        }
+
+        if (user.guest) {
+            fail(socket, ack, "login_required", "O ranked exige uma conta registada.")
+
+            return
+        }
+
+        const timeControl = normalizeTimeControl(payload.timeControl)
+
+        if (!isRankedTimeControl(timeControl)) {
+            fail(socket, ack, "invalid_time_control", "Formato ranked inválido.")
+
+            return
+        }
+
+        const candidate = findWaitingRankedGame(timeControl, user.id)
+        let game = null
+        let matched = false
+
+        if (candidate) {
+            const result = joinGame(candidate.id, user)
+
+            if (result.error) {
+                fail(socket, ack, result.error, "Não foi possível entrar na fila ranked.")
+
+                return
+            }
+
+            game = result.game
+            matched = true
+        } else {
+            game = createGame({
+                user,
+                timeControl,
+                isPublic: true,
+                preferredColor: "random",
+                rated: true,
+            })
+        }
+
+        socket.join(room(game.id))
+
+        if (matched) {
+            console.log(`[Ranked] ${user.name} matched into game ${game.id}`)
+            registerRemoteGame(game)
+        } else {
+            console.log(`[Ranked] ${user.name} queued in game ${game.id}`)
+        }
+
+        emitLobby(io)
+        emitGame(io, game)
+
+        if (typeof ack === "function") {
+            ack({ ok: true, gameId: game.id, matched })
+        }
     })
 
     socket.on("join-game", async (payload, ack) => {
@@ -156,7 +234,7 @@ export const handleGameEvents = (io, socket) => {
         socket.join(room(game.id))
 
         if (result.joined) {
-            console.log(`[Game] ${user.name} joined casual game ${game.id}`)
+            console.log(`[Game] ${user.name} joined ${game.mode} game ${game.id}`)
             registerRemoteGame(game)
             emitLobby(io)
         }
@@ -190,6 +268,20 @@ export const handleGameEvents = (io, socket) => {
 
     socket.on("leave-game", (payload, ack) => {
         const gameID = readGameID(payload)
+        const game = getGame(gameID)
+        const user = getUser(socket.id)
+
+        // A ranked waiting table only exists for matchmaking: if its creator
+        // leaves the queue, drop it so nobody starts a game against a ghost.
+        if (
+            game &&
+            game.rated &&
+            game.status === "waiting" &&
+            game.player1?.id === user?.id
+        ) {
+            removeGame(game.id)
+            emitLobby(io)
+        }
 
         if (gameID !== null) {
             socket.leave(room(gameID))
@@ -248,7 +340,7 @@ export const handleGameEvents = (io, socket) => {
 
         if (result.finished) {
             console.log(
-                `[Game] Casual game ${game.id} finished: ${game.result} (${game.resultReason})`,
+                `[Game] ${game.mode} game ${game.id} finished: ${game.result} (${game.resultReason})`,
             )
             settle(io, game)
             emitLobby(io)
@@ -350,7 +442,7 @@ export const handleClockTick = (io) => {
 
     for (const game of finished) {
         console.log(
-            `[Game] Casual game ${game.id} timed out: ${game.result} (${game.resultReason})`,
+            `[Game] ${game.mode} game ${game.id} timed out: ${game.result} (${game.resultReason})`,
         )
         emitGame(io, game)
         settle(io, game)

@@ -1,0 +1,100 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+
+import {
+    createGame,
+    findWaitingRankedGame,
+    isRankedTimeControl,
+    joinGame,
+    removeWaitingRankedGamesFor,
+    serializeGame,
+} from "../state/game.js"
+
+const player = (id, name) => ({ id: String(id), name, guest: false })
+
+test("a ranked game is serialized with the rated flag and ranked mode", () => {
+    const game = createGame({
+        user: player(1, "Ana"),
+        timeControl: "blitz",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    const state = serializeGame(game)
+
+    assert.equal(state.rated, true)
+    assert.equal(state.mode, "ranked")
+    assert.equal(state.timeControl, "blitz")
+})
+
+test("the ranked queue pairs a second player into the waiting table", () => {
+    const waiting = createGame({
+        user: player(1, "Ana"),
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "random",
+        rated: true,
+    })
+
+    const found = findWaitingRankedGame("rapid", 2)
+
+    assert.equal(found.id, waiting.id)
+
+    const result = joinGame(found.id, player(2, "Rui"))
+
+    assert.equal(result.joined, true)
+    assert.equal(result.game.status, "playing")
+    assert.equal(result.game.rated, true)
+})
+
+test("a waiting ranked table is not matched with its own creator", () => {
+    const waiting = createGame({
+        user: player(9, "Solo"),
+        timeControl: "classical",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    assert.equal(findWaitingRankedGame("classical", 9), undefined)
+    assert.equal(findWaitingRankedGame("classical", 10).id, waiting.id)
+})
+
+test("guests cannot join a ranked game", () => {
+    const waiting = createGame({
+        user: player(1, "Ana"),
+        timeControl: "blitz",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    const result = joinGame(waiting.id, {
+        id: "guest-abcd",
+        name: "Convidado-ABCD",
+        guest: true,
+    })
+
+    assert.equal(result.error, "login_required")
+})
+
+test("ranked time controls exclude untimed games", () => {
+    assert.equal(isRankedTimeControl("blitz"), true)
+    assert.equal(isRankedTimeControl("rapid"), true)
+    assert.equal(isRankedTimeControl("classical"), true)
+    assert.equal(isRankedTimeControl("none"), false)
+})
+
+test("leaving the queue removes the player's waiting ranked table", () => {
+    createGame({
+        user: player(77, "Queue"),
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    assert.equal(removeWaitingRankedGamesFor(77), true)
+    assert.equal(findWaitingRankedGame("rapid", 78), undefined)
+})

@@ -7,8 +7,9 @@ use Illuminate\Validation\Rule;
 
 /**
  * Payload sent by the WebSocket service when two registered players start a
- * casual game. The Node server is authoritative for the match itself, but the
- * API is still the only writer to the database.
+ * game. The Node server is authoritative for the match itself, but the API is
+ * still the only writer to the database. Ranked games set is_rated so Laravel
+ * applies the Elo update when the result is reported.
  */
 class StoreInternalGameRequest extends FormRequest
 {
@@ -34,6 +35,7 @@ class StoreInternalGameRequest extends FormRequest
                 'required',
                 Rule::in(['none', 'blitz', 'rapid', 'classical']),
             ],
+            'is_rated' => ['sometimes', 'boolean'],
             'is_public' => ['sometimes', 'boolean'],
         ];
     }

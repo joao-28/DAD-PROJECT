@@ -21,7 +21,7 @@ const colorOptions = [
 ]
 
 const openGames = computed(() =>
-  socketStore.lobby.filter((game) => game.status !== 'finished'),
+  socketStore.lobby.filter((game) => game.status !== 'finished' && game.mode !== 'ranked'),
 )
 
 const creatorName = (game) =>

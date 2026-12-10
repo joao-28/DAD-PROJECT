@@ -1,4 +1,5 @@
 import { addUser, getUserCount, removeUser } from "../state/connection.js"
+import { removeWaitingRankedGamesFor } from "../state/game.js"
 
 export const handleConnectionEvents = (io, socket) => {
     /**
@@ -42,6 +43,7 @@ export const handleConnectionEvents = (io, socket) => {
         console.log(`[Connection] Socket ${socket.id} disconnected: ${reason}`)
 
         if (user) {
+            removeWaitingRankedGamesFor(user.id)
             console.log(`[Connection] ${user.name} is offline`)
         }
 

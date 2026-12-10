@@ -9,11 +9,15 @@ import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 import { timeControlLabel, useGameStore } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
+import { useAuthStore } from '@/stores/auth'
+import { useAPIStore } from '@/stores/api'
 
 const route = useRoute()
 const router = useRouter()
 const socketStore = useSocketStore()
 const gameStore = useGameStore()
+const authStore = useAuthStore()
+const apiStore = useAPIStore()
 
 const loading = ref(true)
 const now = ref(Date.now())
@@ -22,6 +26,7 @@ let clockId = null
 const game = computed(() => gameStore.game)
 const myColor = computed(() => gameStore.myColor)
 const isPlayer = computed(() => myColor.value !== null)
+const isRanked = computed(() => Boolean(game.value?.rated))
 
 const topColor = computed(() =>
   gameStore.isSpectator ? 'black' : gameStore.opponentColor,
@@ -72,9 +77,9 @@ const bottomTime = computed(() => formatTime(remainingFor(bottomColor.value)))
 
 const title = computed(() => {
   if (!game.value) return 'Partida casual'
-  if (gameStore.isSpectator) return 'A assistir · Casual'
+  if (gameStore.isSpectator) return isRanked.value ? 'A assistir · Ranked' : 'A assistir · Casual'
 
-  return 'Partida casual'
+  return isRanked.value ? 'Partida ranked' : 'Partida casual'
 })
 
 const details = computed(() => {
@@ -82,8 +87,12 @@ const details = computed(() => {
 
   const base = timeControlLabel(game.value.timeControl)
 
-  return gameStore.isSpectator
-    ? `${base} · Estás a assistir`
+  if (gameStore.isSpectator) {
+    return `${base} · ${isRanked.value ? 'Ranked' : 'Casual'} · Estás a assistir`
+  }
+
+  return isRanked.value
+    ? `${base} · Ranked · Altera o rating`
     : `${base} · Sem entrada · Não altera o rating`
 })
 
@@ -149,6 +158,10 @@ const statusMessage = computed(() => {
   if (!state) return ''
 
   if (state.status === 'waiting') {
+    if (isRanked.value) {
+      return isPlayer.value ? 'À procura de oponente…' : 'À espera de oponente.'
+    }
+
     return isPlayer.value
       ? 'À espera que alguém entre na tua mesa.'
       : 'À espera de oponente.'
@@ -166,11 +179,24 @@ const moveRows = computed(() => {
 
   if (!state) return []
 
-  return [
+  const rows = [
     { label: 'Estado', value: state.status === 'playing' ? 'A decorrer' : state.status === 'waiting' ? 'À espera' : 'Terminada' },
     { label: 'Jogadas', value: String(state.moves) },
     { label: 'Tempo', value: timeControlLabel(state.timeControl) },
   ]
+
+  if (isRanked.value) {
+    const current = authStore.currentUser?.ratings?.[state.timeControl]
+
+    if (current) {
+      rows.push({
+        label: 'Rating',
+        value: `${current.rating}${current.is_provisional ? ' (provisório)' : ''}`,
+      })
+    }
+  }
+
+  return rows
 })
 
 const onMove = (path) => {
@@ -205,15 +231,17 @@ const cancelTable = async () => {
   const ack = await gameStore.cancelGame()
 
   if (ack.ok) {
-    router.push('/play')
+    router.push(isRanked.value ? '/game' : '/play')
   } else {
     toast.error('Não foi possível cancelar a mesa.')
   }
 }
 
 const backToLobby = () => {
+  const target = isRanked.value ? '/game' : '/play'
+
   gameStore.leaveGame()
-  router.push('/play')
+  router.push(target)
 }
 
 const enter = async () => {
@@ -267,6 +295,21 @@ watch(
     if (error?.message) toast.error(error.message)
   },
 )
+
+// Ranked games change the player's Elo on the server. Refresh the cached user
+// so the header and the ranking page show the new value.
+watch(
+  () => gameStore.isFinished,
+  async (finished) => {
+  if (!finished || !isRanked.value || !authStore.isLoggedIn) return
+
+  try {
+    const response = await apiStore.getAuthUser()
+    authStore.currentUser = response.data.data ?? response.data
+  } catch {
+    // The result is already settled; a stale display is not fatal.
+  }
+})
 </script>
 
 <template>
@@ -303,8 +346,10 @@ watch(
         role="status"
         class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
       >
-        {{ statusMessage }} Partilha o endereço desta página com o teu
-        adversário.
+        {{ statusMessage }}
+        <template v-if="!isRanked">
+          Partilha o endereço desta página com o teu adversário.
+        </template>
       </div>
 
       <div
