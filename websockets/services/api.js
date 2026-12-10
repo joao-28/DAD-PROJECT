@@ -82,6 +82,48 @@ export const finishRemoteGame = async ({
     }
 }
 
+/**
+ * Stores a move in Laravel so the match can be replayed from the database.
+ * The Node engine is authoritative; Laravel only persists the sequence.
+ */
+export const appendRemoteMove = async ({
+    gameID,
+    playerID,
+    number,
+    path,
+    captured,
+    promoted = false,
+}) => {
+    if (gameID === null || gameID === undefined || !isRegisteredID(playerID)) {
+        return
+    }
+
+    if (!Array.isArray(path) || path.length < 2) {
+        return
+    }
+
+    try {
+        await request(`/internal/games/${gameID}/moves`, {
+            method: "POST",
+            body: JSON.stringify({
+                player_id: Number(playerID),
+                number,
+                from: squareName(path[0]),
+                to: squareName(path.at(-1)),
+                path,
+                captured: Array.isArray(captured) ? captured : [],
+                is_promotion: Boolean(promoted),
+            }),
+        })
+    } catch (error) {
+        console.error(error.message)
+    }
+}
+
+const squareName = ({ row, col }) => {
+    return `${String.fromCharCode(97 + col)}${8 - row}`
+}
+
 const isRegisteredID = (value) => {
     return /^\d+$/.test(String(value ?? ""))
 }

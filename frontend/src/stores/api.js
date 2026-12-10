@@ -30,6 +30,7 @@ export const useAPIStore = defineStore('api', () => {
   }
 
   return {
+    token,
     postLogin,
     postLogout,
     postRegister,

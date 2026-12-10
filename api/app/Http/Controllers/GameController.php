@@ -26,6 +26,7 @@ class GameController extends Controller
         $user = $request->user();
         $query = Game::query()
             ->with(['whitePlayer', 'blackPlayer', 'winner'])
+            ->withCount('moves')
             ->latest('id');
 
         if ($request->boolean('mine')) {
@@ -52,6 +53,66 @@ class GameController extends Controller
         }
 
         return GameResource::collection($query->paginate(20));
+    }
+
+    public function stats(Request $request)
+    {
+        $user = $request->user();
+
+        $games = Game::query()
+            ->where(function ($query) use ($user): void {
+                $query->where('white_player_id', $user->id)
+                    ->orWhere('black_player_id', $user->id);
+            })
+            ->where('status', 'finished')
+            ->get(['white_player_id', 'black_player_id', 'result', 'time_control']);
+
+        $summary = ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0];
+        $formats = [
+            'blitz' => ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0],
+            'rapid' => ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0],
+            'classical' => ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0],
+        ];
+
+        foreach ($games as $game) {
+            $isWhite = (int) $game->white_player_id === (int) $user->id;
+            $outcome = match ($game->result) {
+                'draw' => 'draws',
+                'white' => $isWhite ? 'wins' : 'losses',
+                'black' => $isWhite ? 'losses' : 'wins',
+                default => null,
+            };
+
+            if ($outcome === null) {
+                continue;
+            }
+
+            $summary['games']++;
+            $summary[$outcome]++;
+
+            $format = $game->time_control;
+
+            if (isset($formats[$format])) {
+                $formats[$format]['games']++;
+                $formats[$format][$outcome]++;
+            }
+        }
+
+        $summary['win_rate'] = $summary['games'] > 0
+            ? round($summary['wins'] / $summary['games'] * 100, 1)
+            : 0;
+
+        return response()->json([
+            'data' => [
+                'summary' => $summary,
+                'formats' => $formats,
+                'ratings' => collect(User::RATING_FORMATS)
+                    ->mapWithKeys(fn (string $format): array => [
+                        $format => $user->ratingForFormat($format),
+                    ])
+                    ->all(),
+            ],
+        ]);
     }
 
     public function store(StoreGameRequest $request)

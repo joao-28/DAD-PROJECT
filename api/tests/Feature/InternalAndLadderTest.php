@@ -126,6 +126,46 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->and(RatingHistory::query()->count())->toBe(2);
 });
 
+test('the internal endpoint stores websocket moves for replay', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+    $game = Game::factory()->inProgress()->create([
+        'white_player_id' => $white->id,
+        'black_player_id' => $black->id,
+        'time_control' => 'rapid',
+    ]);
+
+    $payload = [
+        'player_id' => $white->id,
+        'number' => 1,
+        'from' => 'b6',
+        'to' => 'c5',
+        'path' => [
+            ['row' => 2, 'col' => 1],
+            ['row' => 3, 'col' => 2],
+        ],
+        'captured' => [],
+        'is_promotion' => false,
+    ];
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson("/api/internal/games/{$game->id}/moves", $payload)
+        ->assertCreated()
+        ->assertJsonPath('data.number', 1)
+        ->assertJsonPath('data.from', 'b6')
+        ->assertJsonPath('data.to', 'c5');
+
+    // The Node engine may retry a move; the unique number keeps it idempotent.
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson("/api/internal/games/{$game->id}/moves", $payload)
+        ->assertCreated();
+
+    expect($game->moves()->count())->toBe(1)
+        ->and($game->moves()->first()->path)->toBe($payload['path']);
+});
+
 test('the ladder returns players ordered by rating with positions', function () {
     $low = User::factory()->create(['rating' => 1100]);
     $high = User::factory()->create(['rating' => 1500]);
@@ -203,4 +243,35 @@ test('platform settings are public but only admins can change them', function ()
         ->assertOk()
         ->assertJsonPath('data.currency_name', 'EuroCoin')
         ->assertJsonPath('data.eur_to_coins_rate', 50);
+});
+
+test('stats summarise the authenticated player finished games', function () {
+    $user = User::factory()->create();
+    $opponent = User::factory()->create();
+
+    Game::factory()->finished('white')->create([
+        'white_player_id' => $user->id,
+        'black_player_id' => $opponent->id,
+        'time_control' => 'blitz',
+    ]);
+    Game::factory()->finished('black')->create([
+        'white_player_id' => $user->id,
+        'black_player_id' => $opponent->id,
+        'time_control' => 'blitz',
+    ]);
+    Game::factory()->finished('draw')->create([
+        'white_player_id' => $opponent->id,
+        'black_player_id' => $user->id,
+        'time_control' => 'rapid',
+    ]);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/stats')
+        ->assertOk()
+        ->assertJsonPath('data.summary.games', 3)
+        ->assertJsonPath('data.summary.wins', 1)
+        ->assertJsonPath('data.summary.losses', 1)
+        ->assertJsonPath('data.summary.draws', 1)
+        ->assertJsonPath('data.formats.blitz.games', 2)
+        ->assertJsonPath('data.formats.rapid.games', 1);
 });

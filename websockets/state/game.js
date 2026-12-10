@@ -291,6 +291,13 @@ export const makeMove = (game, user, path) => {
         return { error: "illegal_move" }
     }
 
+    const movingPiece = game.board[legalMove.from.row][legalMove.from.col]
+    const promoted =
+        Boolean(movingPiece) &&
+        !movingPiece.king &&
+        ((color === "white" && legalMove.to.row === 0) ||
+            (color === "black" && legalMove.to.row === 7))
+
     const nextBoard = applyMove(game.board, color, path)
 
     if (!nextBoard) {
@@ -331,6 +338,7 @@ export const makeMove = (game, user, path) => {
         color,
         path: legalMove.path,
         captured: legalMove.captured,
+        promoted,
     })
 
     game.turn = otherColor(color)

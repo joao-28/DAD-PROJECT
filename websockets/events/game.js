@@ -17,7 +17,7 @@ import {
     serializeLobby,
     tickClocks,
 } from "../state/game.js"
-import { createRemoteGame, finishRemoteGame } from "../services/api.js"
+import { appendRemoteMove, createRemoteGame, finishRemoteGame } from "../services/api.js"
 
 const room = (gameID) => `game-${gameID}`
 
@@ -83,8 +83,32 @@ const registerRemoteGame = (game) => {
     return game.registration
 }
 
-const readGameID = (payload) => {
-    if (payload === null || payload === undefined) {
+/**
+ * Persists the move that was just applied. It waits for the game row to exist
+ * first so the database never receives a move without its game.
+ */
+const persistMove = async (game, user) => {
+    const move = game.moves.at(-1)
+
+    if (!move) {
+        return
+    }
+
+    if (game.registration) {
+        await game.registration
+    }
+
+    await appendRemoteMove({
+        gameID: game.dbGameID,
+        playerID: user?.id,
+        number: move.number,
+        path: move.path,
+        captured: move.captured,
+        promoted: move.promoted,
+    })
+}
+
+const readGameID = (payload) => {    if (payload === null || payload === undefined) {
         return null
     }
 
@@ -318,7 +342,7 @@ export const handleGameEvents = (io, socket) => {
         }
     })
 
-    socket.on("make-move", (payload = {}, ack) => {
+    socket.on("make-move", async (payload = {}, ack) => {
         const user = getUser(socket.id)
         const game = getGame(readGameID(payload))
 
@@ -328,6 +352,7 @@ export const handleGameEvents = (io, socket) => {
             return
         }
 
+        const movesBefore = game.moves.length
         const result = makeMove(game, user, payload.path)
 
         if (result.error) {
@@ -337,6 +362,12 @@ export const handleGameEvents = (io, socket) => {
         }
 
         emitGame(io, game)
+
+        // Store the move before settling a finished game, so the final move is
+        // part of the replay.
+        if (game.moves.length > movesBefore) {
+            await persistMove(game, user)
+        }
 
         if (result.finished) {
             console.log(

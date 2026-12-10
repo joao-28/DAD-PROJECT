@@ -10,6 +10,11 @@ import LobbyPage from '@/pages/game/LobbyPage.vue'
 import CasualGamePage from '@/pages/game/CasualGamePage.vue'
 import RankingPage from '@/pages/ranking/RankingPage.vue'
 import AssistPage from '@/pages/assist/AssistPage.vue'
+import HistoryPage from '@/pages/history/HistoryPage.vue'
+import ReplayPage from '@/pages/history/ReplayPage.vue'
+import ProfilePage from '@/pages/profile/ProfilePage.vue'
+import StatisticsPage from '@/pages/statistics/StatisticsPage.vue'
+import SettingsPage from '@/pages/settings/SettingsPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -62,6 +67,31 @@ const router = createRouter({
       path: '/wallet', 
       name: 'wallet', 
       component: ComingSoonPage 
+    },
+    {
+      path: '/history',
+      name: 'history',
+      component: HistoryPage,
+    },
+    {
+      path: '/history/:id',
+      name: 'history-replay',
+      component: ReplayPage,
+    },
+    {
+      path: '/profile',
+      name: 'profile',
+      component: ProfilePage,
+    },
+    {
+      path: '/statistics',
+      name: 'statistics',
+      component: StatisticsPage,
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: SettingsPage,
     },
     { 
       path: '/game', 

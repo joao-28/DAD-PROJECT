@@ -1,9 +1,9 @@
 import { addUser, getUserCount, removeUser } from "../state/connection.js"
 import { removeWaitingRankedGamesFor } from "../state/game.js"
+import { resolveSocketIdentity } from "../auth.js"
 
 export const handleConnectionEvents = (io, socket) => {
     /**
-     * Intermediate submission requirement R2.
      * Echo the received payload back to the sender.
      */
     socket.on("echo", (message) => {
@@ -11,7 +11,10 @@ export const handleConnectionEvents = (io, socket) => {
         socket.emit("echo", message)
     })
 
-    socket.on("join", (user) => {
+    socket.on("join", (payload = {}) => {
+        // Registered players are identified by the verified handshake token.
+        // The payload is only a display-name hint for guests.
+        const user = resolveSocketIdentity(socket, payload)
         const added = addUser(socket, user)
 
         if (added === null) {

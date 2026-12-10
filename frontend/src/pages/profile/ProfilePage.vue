@@ -1,0 +1,116 @@
+<script setup>
+import { computed, inject, reactive, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import axios from 'axios'
+import { toast } from 'vue-sonner'
+import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/stores/auth'
+
+const apiBaseURL = inject('apiBaseURL')
+const authStore = useAuthStore()
+
+const form = reactive({ name: '', email: '' })
+const saving = ref(false)
+
+const formats = [
+  { id: 'blitz', label: 'Blitz' },
+  { id: 'rapid', label: 'Rapid' },
+  { id: 'classical', label: 'Classical' },
+]
+
+const user = computed(() => authStore.currentUser)
+const ratings = computed(() => user.value?.ratings ?? {})
+
+const sync = () => {
+  form.name = user.value?.name ?? ''
+  form.email = user.value?.email ?? ''
+}
+
+watch(user, sync, { immediate: true })
+
+const save = async () => {
+  saving.value = true
+
+  try {
+    const response = await axios.patch(`${apiBaseURL}/users/me`, {
+      name: form.name,
+      email: form.email,
+    })
+
+    authStore.currentUser = response.data.data ?? response.data
+    toast.success('Perfil atualizado')
+  } catch {
+    toast.error('Não foi possível guardar o perfil')
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="mx-auto max-w-4xl px-4 py-8">
+    <h1 class="text-3xl font-extrabold">Perfil</h1>
+
+    <div
+      v-if="!authStore.isLoggedIn"
+      class="mt-8 rounded-xl border border-[#E0C9A0] bg-[#FBF4E6] px-5 py-8 text-center"
+    >
+      <p class="text-lg font-bold">Entra para ver o teu perfil</p>
+      <Button as-child class="mt-5">
+        <RouterLink to="/login">Entrar</RouterLink>
+      </Button>
+    </div>
+
+    <template v-else>
+      <section class="mt-6 rounded-xl border bg-card p-5">
+        <h2 class="text-lg font-bold">Dados da conta</h2>
+
+        <form class="mt-4 grid gap-4 sm:grid-cols-2" @submit.prevent="save">
+          <label class="block">
+            <span class="text-sm font-semibold">Nome</span>
+            <input
+              v-model="form.name"
+              type="text"
+              required
+              maxlength="255"
+              class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            />
+          </label>
+
+          <label class="block">
+            <span class="text-sm font-semibold">Email</span>
+            <input
+              v-model="form.email"
+              type="email"
+              required
+              maxlength="255"
+              class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            />
+          </label>
+
+          <div class="sm:col-span-2">
+            <Button type="submit" :disabled="saving">
+              {{ saving ? 'A guardar…' : 'Guardar alterações' }}
+            </Button>
+          </div>
+        </form>
+      </section>
+
+      <section class="mt-6 rounded-xl border bg-card p-5">
+        <h2 class="text-lg font-bold">Rating por formato</h2>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-3">
+          <div v-for="item in formats" :key="item.id" class="rounded-lg border bg-background p-4">
+            <p class="text-sm font-semibold text-muted-foreground">{{ item.label }}</p>
+            <p class="mt-1 text-2xl font-extrabold tabular-nums">
+              {{ ratings[item.id]?.rating ?? 1000 }}
+            </p>
+            <p v-if="ratings[item.id]?.is_provisional" class="text-xs text-primary">
+              Provisório
+            </p>
+          </div>
+        </div>
+      </section>
+    </template>
+  </div>
+</template>

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronDown } from '@lucide/vue'
 import { toast } from 'vue-sonner'
@@ -10,13 +10,30 @@ import logo from '@/assets/checkers-icon.png'
 const authStore = useAuthStore()
 const route = useRoute()
 const playMenu = ref(null)
+const accountMenu = ref(null)
 const playOpen = ref(false)
+const accountOpen = ref(false)
 
-const links = [
-  { label: 'Torneios', to: '/tournaments' },
-  { label: 'Assistir', to: '/watch' },
-  { label: 'Ranking', to: '/ranking' },
+const links = computed(() => {
+  const items = [
+    { label: 'Torneios', to: '/tournaments' },
+    { label: 'Assistir', to: '/watch' },
+    { label: 'Ranking', to: '/ranking' },
+  ]
+
+  if (authStore.isLoggedIn) {
+    items.push({ label: 'Histórico', to: '/history' })
+  }
+
+  return items
+})
+
+const accountLinks = [
+  { label: 'Perfil', to: '/profile' },
   { label: 'Carteira', to: '/wallet' },
+  { label: 'Histórico', to: '/history' },
+  { label: 'Estatísticas', to: '/statistics' },
+  { label: 'Definições', to: '/settings' },
 ]
 
 const playLinks = [
@@ -41,22 +58,42 @@ const closePlayMenu = () => {
   playOpen.value = false
 }
 
+const closeAccountMenu = () => {
+  if (accountMenu.value) {
+    accountMenu.value.open = false
+  }
+
+  accountOpen.value = false
+}
+
 const onPlayToggle = () => {
   playOpen.value = playMenu.value?.open ?? false
+}
+
+const onAccountToggle = () => {
+  accountOpen.value = accountMenu.value?.open ?? false
 }
 
 const handleDocumentClick = (event) => {
   if (playMenu.value?.open && !playMenu.value.contains(event.target)) {
     closePlayMenu()
   }
+
+  if (accountMenu.value?.open && !accountMenu.value.contains(event.target)) {
+    closeAccountMenu()
+  }
 }
 
 onMounted(() => document.addEventListener('click', handleDocumentClick))
 onUnmounted(() => document.removeEventListener('click', handleDocumentClick))
 
-watch(() => route.fullPath, closePlayMenu)
+watch(() => route.fullPath, () => {
+  closePlayMenu()
+  closeAccountMenu()
+})
 
 const logout = () => {
+  closeAccountMenu()
   toast.promise(authStore.logout(), {
     loading: 'A sair...',
     success: 'Sessão terminada',
@@ -140,16 +177,41 @@ const logout = () => {
       </nav>
 
       <div class="order-2 flex items-center gap-3 text-sm sm:order-3">
-        <template v-if="authStore.isLoggedIn">
-          <span
-            class="inline-flex items-center gap-2 rounded-md border border-primary/25 bg-secondary px-4 py-2 font-medium text-primary"
+        <details v-if="authStore.isLoggedIn" ref="accountMenu" class="relative" @toggle="onAccountToggle">
+          <summary
+            class="flex cursor-pointer list-none items-center gap-2 rounded-md border border-white/30 bg-[#3F6630] px-3 py-2 font-semibold text-white transition-colors hover:bg-[#355427] [&::-webkit-details-marker]:hidden"
           >
-            Saldo <b>{{ authStore.currentUser?.wallet?.balance ?? 0 }} Ð</b>
-          </span>
-          <Button variant="outline" class="cursor-pointer" @click="logout">
-            {{ authStore.currentUser?.name }} · Sair
-          </Button>
-        </template>
+            <span class="max-w-40 truncate">{{ authStore.currentUser?.name }}</span>
+            <ChevronDown
+              class="size-3 transition-transform"
+              :class="accountOpen ? 'rotate-180' : ''"
+              aria-hidden="true"
+            />
+          </summary>
+
+          <div
+            class="absolute right-0 top-full z-50 mt-2 w-48 rounded-lg border border-border bg-card p-1 shadow-lg"
+          >
+            <RouterLink
+              v-for="item in accountLinks"
+              :key="item.to"
+              :to="item.to"
+              class="block rounded-md px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
+              @click="closeAccountMenu"
+            >
+              {{ item.label }}
+            </RouterLink>
+
+            <button
+              type="button"
+              class="block w-full rounded-md px-3 py-2 text-left text-sm font-semibold text-red-700 hover:bg-red-50"
+              @click="logout"
+            >
+              Sair
+            </button>
+          </div>
+        </details>
+
         <Button v-else as-child variant="outline" class="cursor-pointer">
           <RouterLink to="/login">Entrar</RouterLink>
         </Button>

@@ -2,6 +2,7 @@ import { createServer } from "node:http"
 import { Server } from "socket.io"
 
 import { config } from "./config.js"
+import { socketAuth } from "./auth.js"
 import { handleConnectionEvents } from "./events/connection.js"
 import { handleClockTick, handleGameEvents } from "./events/game.js"
 
@@ -31,6 +32,8 @@ export const serverStart = (port = config.port) => {
             origin: config.corsOrigin,
         },
     })
+
+    server.io.use(socketAuth)
 
     server.io.on("connection", (socket) => {
         console.log(`[Connection] New socket ${socket.id}`)

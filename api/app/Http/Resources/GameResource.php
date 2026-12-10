@@ -27,6 +27,7 @@ class GameResource extends JsonResource
             'winner' => $this->whenLoaded('winner', fn () => $this->winner !== null ? UserResource::make($this->winner) : null),
             'tournament' => $this->whenLoaded('tournament', fn () => $this->tournament !== null ? TournamentResource::make($this->tournament) : null),
             'moves' => MoveResource::collection($this->whenLoaded('moves')),
+            'moves_count' => $this->whenCounted('moves'),
             'started_at' => $this->started_at?->toIso8601String(),
             'finished_at' => $this->finished_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),

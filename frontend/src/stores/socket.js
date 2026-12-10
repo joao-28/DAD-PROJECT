@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, inject, ref, watch } from 'vue'
+import { useAPIStore } from './api'
 import { useAuthStore } from './auth'
 
 // The guest identity is kept per browser tab so a refresh (or a Socket.IO
@@ -32,6 +33,7 @@ const createGuestIdentity = () => {
 }
 
 export const useSocketStore = defineStore('socket', () => {
+  const apiStore = useAPIStore()
   const authStore = useAuthStore()
   const socket = inject('socket')
 
@@ -79,6 +81,23 @@ export const useSocketStore = defineStore('socket', () => {
 
     initialized.value = true
 
+    // The handshake carries the Sanctum token. The server verifies it and
+    // ignores any identity the browser sends through `join`.
+    const applyAuth = () => {
+      socket.auth = apiStore.token ? { token: apiStore.token } : {}
+    }
+
+    const hadToken = Boolean(socket.auth?.token)
+
+    applyAuth()
+
+    // The socket auto-connects before this store is initialised. If the user
+    // logged in in the meantime, force a new handshake so the server sees the
+    // token instead of keeping the original guest connection.
+    if (socket.connected && !hadToken && apiStore.token) {
+      socket.disconnect().connect()
+    }
+
     socket.on('connect', () => {
       connected.value = true
       identify()
@@ -100,6 +119,19 @@ export const useSocketStore = defineStore('socket', () => {
     watch(
       () => authStore.currentUser,
       () => identify(),
+    )
+
+    // A new token means a new handshake: reconnect so Socket.IO resends
+    // `socket.auth` and the server can bind the verified user.
+    watch(
+      () => apiStore.token,
+      () => {
+        applyAuth()
+
+        if (socket.connected) {
+          socket.disconnect().connect()
+        }
+      },
     )
 
     if (socket.connected) {

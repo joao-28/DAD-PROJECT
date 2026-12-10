@@ -33,6 +33,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('logout', [AuthController::class, 'logout']);
 
     Route::get('games', [GameController::class, 'index']);
+    Route::get('stats', [GameController::class, 'stats']);
     Route::post('games', [GameController::class, 'store']);
     Route::get('games/{game}/moves', [GameController::class, 'moves']);
     Route::post('games/{game}/moves', [GameController::class, 'storeMove']);
@@ -56,5 +57,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
 Route::middleware('internal')->group(function () {
     Route::post('internal/games', [InternalGameController::class, 'store']);
+    Route::post('internal/games/{game}/moves', [InternalGameController::class, 'storeMove']);
     Route::post('internal/games/{game}/finish', [InternalGameController::class, 'finish']);
 });
