@@ -19,6 +19,7 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'photo_url' => $this->photo_url,
             'role' => $this->role,
             'rating' => $this->rating !== null ? (int) $this->rating : null,
             'rating_deviation' => $this->rating_deviation !== null ? (int) $this->rating_deviation : null,

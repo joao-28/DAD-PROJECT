@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BoardThemeController;
+use App\Http\Controllers\CardFaceController;
+use App\Http\Controllers\FileController;
 use App\Http\Controllers\GameController;
 use App\Http\Controllers\InternalGameController;
 use App\Http\Controllers\LadderController;
@@ -32,6 +35,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('users/me', [ProfileController::class, 'update']);
     Route::post('logout', [AuthController::class, 'logout']);
 
+    Route::prefix('files')->group(function () {
+        Route::post('userphoto', [FileController::class, 'uploadUserPhoto']);
+        Route::post('cardfaces', [FileController::class, 'uploadCardFaces']);
+        Route::delete('file', [FileController::class, 'destroy']);
+    });
+
+    Route::apiResource('board-themes', BoardThemeController::class);
+    Route::apiResource('card-faces', CardFaceController::class);
+
     Route::get('games', [GameController::class, 'index']);
     Route::get('stats', [GameController::class, 'stats']);
     Route::post('games', [GameController::class, 'store']);
@@ -53,6 +65,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('tournaments/{tournament}/register', [TournamentController::class, 'unregister']);
 
     Route::apiResource('users', UserController::class);
+    Route::patch('users/{user}/photo-url', [UserController::class, 'patchPhotoURL']);
 });
 
 Route::middleware('internal')->group(function () {

@@ -17,6 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
     'name',
     'email',
     'password',
+    'photo_url',
     'role',
     'rating',
     'rating_deviation',
@@ -85,6 +86,11 @@ class User extends Authenticatable
     public function wallet(): HasOne
     {
         return $this->hasOne(Wallet::class);
+    }
+
+    public function boardThemes(): HasMany
+    {
+        return $this->hasMany(BoardTheme::class);
     }
 
     public function gamesAsWhite(): HasMany

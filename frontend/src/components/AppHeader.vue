@@ -31,6 +31,7 @@ const links = computed(() => {
 const accountLinks = [
   { label: 'Perfil', to: '/profile' },
   { label: 'Carteira', to: '/wallet' },
+  { label: 'Temas', to: '/themes' },
   { label: 'Histórico', to: '/history' },
   { label: 'Estatísticas', to: '/statistics' },
   { label: 'Definições', to: '/settings' },

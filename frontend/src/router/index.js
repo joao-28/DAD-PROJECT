@@ -15,6 +15,9 @@ import ReplayPage from '@/pages/history/ReplayPage.vue'
 import ProfilePage from '@/pages/profile/ProfilePage.vue'
 import StatisticsPage from '@/pages/statistics/StatisticsPage.vue'
 import SettingsPage from '@/pages/settings/SettingsPage.vue'
+import WalletPage from '@/pages/wallet/WalletPage.vue'
+import ThemesListPage from '@/pages/themes/ThemesListPage.vue'
+import ThemeEditorPage from '@/pages/themes/ThemeEditorPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -66,7 +69,7 @@ const router = createRouter({
     { 
       path: '/wallet', 
       name: 'wallet', 
-      component: ComingSoonPage 
+      component: WalletPage 
     },
     {
       path: '/history',
@@ -92,6 +95,16 @@ const router = createRouter({
       path: '/settings',
       name: 'settings',
       component: SettingsPage,
+    },
+    {
+      path: '/themes',
+      name: 'themes',
+      component: ThemesListPage,
+    },
+    {
+      path: '/themes/:id',
+      name: 'theme-editor',
+      component: ThemeEditorPage,
     },
     { 
       path: '/game', 

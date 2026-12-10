@@ -70,4 +70,22 @@ class UserController extends Controller
 
         return response()->noContent();
     }
+
+    public function patchPhotoURL(Request $request, User $user)
+    {
+        Gate::authorize('update', $user);
+
+        $data = $request->validate([
+            'photo_url' => [
+                'nullable',
+                'string',
+                'max:2048',
+                'regex:#^/storage/photos/[A-Za-z0-9._-]+$#',
+            ],
+        ]);
+
+        $user->update($data);
+
+        return new UserResource($user->fresh('wallet'));
+    }
 }

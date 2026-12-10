@@ -27,6 +27,13 @@ class UpdateProfileRequest extends FormRequest
                 Rule::unique('users', 'email')->ignore($this->user()?->id),
             ],
             'password' => ['sometimes', 'string', 'min:8'],
+            'photo_url' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:2048',
+                'regex:#^/storage/photos/[A-Za-z0-9._-]+$#',
+            ],
         ];
     }
 }

@@ -11,6 +11,7 @@ import {
   updateForcaState
 } from '@/lib/gamelogic'
 import { chooseBotMove } from '@/lib/bot'
+import { useThemeStore } from '@/stores/theme'
 import crownIcon from '@/assets/king-crown.svg'
 
 const props = defineProps({
@@ -38,6 +39,33 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['move'])
+
+const themeStore = useThemeStore()
+
+const cellStyle = (rowIndex, colIndex) => {
+  const role = (rowIndex + colIndex) % 2 === 0 ? 'dark_square' : 'light_square'
+  const image = themeStore.imageFor(role)
+
+  return image
+    ? { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : undefined
+}
+
+const pieceRole = (cell) => {
+  if (cell.color === 'white') return cell.king ? 'white_king' : 'white_piece'
+
+  return cell.king ? 'black_king' : 'black_piece'
+}
+
+const pieceImage = (cell) => themeStore.imageFor(pieceRole(cell))
+
+const pieceStyle = (cell) => {
+  const image = pieceImage(cell)
+
+  return image
+    ? { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+    : undefined
+}
 
 const board = ref(generateBoard())
 const forca = ref(createForcaState(board.value))
@@ -522,6 +550,7 @@ watch(
           selected: isSelected(rowIndex, colIndex),
           'possible-move': isAvailableMove(rowIndex, colIndex),
         }"
+        :style="cellStyle(rowIndex, colIndex)"
         :aria-pressed="isSelected(rowIndex, colIndex)"
         :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
         @click="selectPiece(rowIndex, colIndex)"
@@ -534,9 +563,10 @@ watch(
                 {
                   'must-capture': isRequiredCapturePiece(rowIndex, colIndex),
                 },
-              ]">
+              ]"
+              :style="pieceStyle(displayBoard[rowIndex][colIndex])">
             <img
-              v-if="displayBoard[rowIndex][colIndex].king"
+              v-if="displayBoard[rowIndex][colIndex].king && !pieceImage(displayBoard[rowIndex][colIndex])"
               :src="crownIcon"
               class="crown"
               alt=""

@@ -11,6 +11,8 @@ const authStore = useAuthStore()
 
 const form = reactive({ name: '', email: '' })
 const saving = ref(false)
+const uploading = ref(false)
+const fileInput = ref(null)
 
 const formats = [
   { id: 'blitz', label: 'Blitz' },
@@ -21,12 +23,55 @@ const formats = [
 const user = computed(() => authStore.currentUser)
 const ratings = computed(() => user.value?.ratings ?? {})
 
+const initials = computed(() =>
+  (user.value?.name ?? '?')
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join(''),
+)
+
 const sync = () => {
   form.name = user.value?.name ?? ''
   form.email = user.value?.email ?? ''
 }
 
 watch(user, sync, { immediate: true })
+
+const uploadPhoto = async (event) => {
+  const file = event.target.files?.[0] ?? null
+
+  if (!file) return
+
+  uploading.value = true
+
+  try {
+    const payload = new FormData()
+    payload.append('photo', file)
+
+    const upload = await axios.post(`${apiBaseURL}/files/userphoto`, payload)
+    const photoUrl = upload.data.photo_url
+
+    const response = await axios.patch(`${apiBaseURL}/users/me`, {
+      photo_url: photoUrl,
+    })
+
+    authStore.currentUser = response.data.data ?? response.data
+    toast.success('Fotografia atualizada')
+  } catch (exception) {
+    const errors = exception?.response?.data?.errors
+    const first = errors ? Object.values(errors).flat()[0] : null
+
+    toast.error(first ?? 'Não foi possível carregar a fotografia')
+  } finally {
+    uploading.value = false
+
+    if (fileInput.value) {
+      fileInput.value.value = ''
+    }
+  }
+}
 
 const save = async () => {
   saving.value = true
@@ -62,6 +107,47 @@ const save = async () => {
     </div>
 
     <template v-else>
+      <section class="mt-6 flex flex-wrap items-center gap-5 rounded-xl border bg-card p-5">
+        <img
+          v-if="user?.photo_url"
+          :src="user.photo_url"
+          :alt="`Fotografia de ${user.name}`"
+          class="h-20 w-20 rounded-full border-2 border-[#B9CFA6] object-cover"
+        />
+        <span
+          v-else
+          class="flex h-20 w-20 items-center justify-center rounded-full bg-secondary text-2xl font-extrabold text-primary"
+          aria-hidden="true"
+        >
+          {{ initials }}
+        </span>
+
+        <div class="flex-1">
+          <h2 class="text-lg font-bold">Fotografia de perfil</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            PNG, JPG, GIF ou WebP até 2 MB. A imagem é guardada no servidor e
+            aparece no teu perfil.
+          </p>
+
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            class="sr-only"
+            @change="uploadPhoto"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            class="mt-3 border-foreground"
+            :disabled="uploading"
+            @click="fileInput?.click()"
+          >
+            {{ uploading ? 'A carregar…' : 'Escolher imagem' }}
+          </Button>
+        </div>
+      </section>
+
       <section class="mt-6 rounded-xl border bg-card p-5">
         <h2 class="text-lg font-bold">Dados da conta</h2>
 
