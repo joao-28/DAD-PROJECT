@@ -36,7 +36,7 @@
 
                 <div class="text-center text-sm">
                     <span class="text-muted-foreground">Não tens conta? </span>
-                    <RouterLink to="/registo" class="font-medium text-primary hover:text-primary/80">
+                    <RouterLink to="/register" class="font-medium text-primary hover:text-primary/80">
                         Regista-te
                     </RouterLink>
                 </div>

@@ -55,16 +55,16 @@ const createGame = async () => {
       return
     }
 
-    router.push(`/partida/${gameID}`)
+    router.push(`/game/${gameID}`)
   } finally {
     creating.value = false
   }
 }
 
 const openGame = (game) => {
-  const query = game.status === 'waiting' ? {} : { espetador: '1' }
+  const query = game.status === 'waiting' ? {} : { spectator: '1' }
 
-  router.push({ path: `/partida/${game.id}`, query })
+  router.push({ path: `/game/${game.id}`, query })
 }
 
 const createInterval = ref(null)
@@ -216,7 +216,7 @@ onUnmounted(() => {
 
     <p class="mt-8 text-center text-sm text-muted-foreground">
       Queres treinar regras ou jogar contra o bot?
-      <RouterLink to="/treino" class="font-semibold text-primary underline">
+      <RouterLink to="/training" class="font-semibold text-primary underline">
         Ir para Treino
       </RouterLink>
     </p>

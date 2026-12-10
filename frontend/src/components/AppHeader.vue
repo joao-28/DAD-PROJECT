@@ -13,25 +13,25 @@ const playMenu = ref(null)
 const playOpen = ref(false)
 
 const links = [
-  { label: 'Torneios', to: '/torneios' },
-  { label: 'Assistir', to: '/assistir' },
+  { label: 'Torneios', to: '/tournaments' },
+  { label: 'Assistir', to: '/watch' },
   { label: 'Ranking', to: '/ranking' },
-  { label: 'Carteira', to: '/carteira' },
+  { label: 'Carteira', to: '/wallet' },
 ]
 
 const playLinks = [
-  { label: 'Casual', to: '/jogar' },
-  { label: 'Ranked', to: '/partida?modo=ranked' },
-  { label: 'Treino', to: '/treino' },
+  { label: 'Casual', to: '/play' },
+  { label: 'Ranked', to: '/game?mode=ranked' },
+  { label: 'Treino', to: '/training' },
 ]
 
 const isActive = (to) =>
   to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(`${to}/`)
 
 const isPlayActive = () =>
-  route.path.startsWith('/partida') ||
-  route.path === '/jogar' ||
-  route.path === '/treino'
+  route.path.startsWith('/game') ||
+  route.path === '/play' ||
+  route.path === '/training'
 
 const closePlayMenu = () => {
   if (playMenu.value) {

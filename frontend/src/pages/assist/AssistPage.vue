@@ -35,7 +35,7 @@ const visibleMatches = computed(() =>
         <p class="text-sm text-muted-foreground">{{ match.label }} · {{ match.viewers }} a ver</p>
       </div>
       <Button as-child size="lg">
-        <RouterLink to="/partida">Assistir</RouterLink>
+        <RouterLink to="/game">Assistir</RouterLink>
       </Button>
     </article>
   </div>

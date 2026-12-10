@@ -8,7 +8,7 @@ import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 
 const route = useRoute()
-const isRanked = computed(() => route.query.modo === 'ranked')
+const isRanked = computed(() => route.query.mode === 'ranked')
 const gameLabel = computed(() => (isRanked.value ? 'Partida ranked' : 'Partida casual'))
 const gameDetails = computed(() =>
   isRanked.value

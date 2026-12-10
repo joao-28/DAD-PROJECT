@@ -205,7 +205,7 @@ const cancelTable = async () => {
   const ack = await gameStore.cancelGame()
 
   if (ack.ok) {
-    router.push('/jogar')
+    router.push('/play')
   } else {
     toast.error('Não foi possível cancelar a mesa.')
   }
@@ -213,7 +213,7 @@ const cancelTable = async () => {
 
 const backToLobby = () => {
   gameStore.leaveGame()
-  router.push('/jogar')
+  router.push('/play')
 }
 
 const enter = async () => {
@@ -225,7 +225,7 @@ const enter = async () => {
     return
   }
 
-  const wantsToSpectate = route.query.espetador === '1'
+  const wantsToSpectate = route.query.spectator === '1'
   const ok = wantsToSpectate
     ? await gameStore.spectateGame(id)
     : await gameStore.joinGame(id)

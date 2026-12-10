@@ -30,27 +30,27 @@ const router = createRouter({
       component: LoginPage,
     },
     {
-      path: '/registo',
+      path: '/register',
       name: 'register',
       component: RegisterPage,
     },
     {
-      path: '/treino',
-      name: 'treino',
+      path: '/training',
+      name: 'training',
       component: SinglePlayerPage,
     },
     {
       path: '/singleplayer',
-      redirect: '/treino',
+      redirect: '/training',
     },
     { 
-      path: '/torneios', 
-      name: 'torneios', 
+      path: '/tournaments', 
+      name: 'tournaments', 
       component: ComingSoonPage 
     },
     { 
-      path: '/assistir', 
-      name: 'assistir', 
+      path: '/watch', 
+      name: 'watch', 
       component: AssistPage 
     },
     { 
@@ -59,23 +59,23 @@ const router = createRouter({
       component: RankingPage 
     },
     { 
-      path: '/carteira', 
-      name: 'carteira', 
+      path: '/wallet', 
+      name: 'wallet', 
       component: ComingSoonPage 
     },
     { 
-      path: '/partida', 
-      name: 'partida', 
+      path: '/game', 
+      name: 'game', 
       component: GamePage 
     },
     {
-      path: '/partida/:id',
-      name: 'partida-online',
+      path: '/game/:id',
+      name: 'game-online',
       component: CasualGamePage,
     },
     {
-      path: '/jogar',
-      name: 'jogar',
+      path: '/play',
+      name: 'play',
       component: LobbyPage,
     },
   ],
