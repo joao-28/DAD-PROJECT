@@ -1,12 +1,14 @@
 import { getUser } from "../state/connection.js"
 import {
     cancelGame,
+    claimAbandonedGame,
     colorOfUser,
     createGame,
     findWaitingRankedGame,
     getGame,
     isRankedTimeControl,
     joinGame,
+    joinGameByCode,
     makeMove,
     normalizeTimeControl,
     offerDraw,
@@ -15,9 +17,11 @@ import {
     respondDraw,
     serializeGame,
     serializeLobby,
+    tickAbandonment,
     tickClocks,
 } from "../state/game.js"
 import { appendRemoteMove, createRemoteGame, finishRemoteGame } from "../services/api.js"
+import { config } from "../config.js"
 
 const room = (gameID) => `game-${gameID}`
 
@@ -137,8 +141,10 @@ export const handleGameEvents = (io, socket) => {
         const game = createGame({
             user,
             timeControl: payload.timeControl,
-            isPublic: payload.isPublic !== false,
+            isPublic: payload.isPublic !== false && payload.private !== true,
             preferredColor: payload.preferredColor,
+            ratingWindow: payload.ratingWindow ?? null,
+            privateTable: payload.private === true,
         })
 
         socket.join(room(game.id))
@@ -148,7 +154,7 @@ export const handleGameEvents = (io, socket) => {
         emitGame(io, game)
 
         if (typeof ack === "function") {
-            ack({ ok: true, gameId: game.id })
+            ack({ ok: true, gameId: game.id, joinCode: game.joinCode })
         }
     })
 
@@ -188,7 +194,7 @@ export const handleGameEvents = (io, socket) => {
             return
         }
 
-        const candidate = findWaitingRankedGame(timeControl, user.id)
+        const candidate = findWaitingRankedGame(timeControl, user.id, user)
         let game = null
         let matched = false
 
@@ -259,6 +265,52 @@ export const handleGameEvents = (io, socket) => {
 
         if (result.joined) {
             console.log(`[Game] ${user.name} joined ${game.mode} game ${game.id}`)
+            registerRemoteGame(game)
+            emitLobby(io)
+        }
+
+        emitGame(io, game)
+
+        if (typeof ack === "function") {
+            ack({ ok: true, gameId: game.id })
+        }
+    })
+
+    socket.on("join-by-code", (payload = {}, ack) => {
+        const user = getUser(socket.id)
+
+        if (!user) {
+            fail(
+                socket,
+                ack,
+                "not_authenticated",
+                "Entra no lobby antes de entrar numa partida.",
+            )
+
+            return
+        }
+
+        const result = joinGameByCode(payload.code, user)
+
+        if (result.error) {
+            fail(
+                socket,
+                ack,
+                result.error,
+                result.error === "code_not_found"
+                    ? "Não há nenhuma mesa privada com esse código."
+                    : "Código inválido.",
+            )
+
+            return
+        }
+
+        const game = result.game
+
+        socket.join(room(game.id))
+
+        if (result.joined) {
+            console.log(`[Game] ${user.name} joined private game ${game.id}`)
             registerRemoteGame(game)
             emitLobby(io)
         }
@@ -409,6 +461,40 @@ export const handleGameEvents = (io, socket) => {
         }
     })
 
+    socket.on("claim-victory", (payload, ack) => {
+        const user = getUser(socket.id)
+        const game = getGame(readGameID(payload))
+
+        if (!game) {
+            fail(socket, ack, "game_not_found", "Partida não encontrada.")
+
+            return
+        }
+
+        const result = claimAbandonedGame(game, user)
+
+        if (result.error) {
+            fail(
+                socket,
+                ack,
+                result.error,
+                result.error === "no_abandonment"
+                    ? "O adversário ainda não abandonou a partida."
+                    : "Não foi possível reclamar a vitória.",
+            )
+
+            return
+        }
+
+        emitGame(io, game)
+        settle(io, game)
+        emitLobby(io)
+
+        if (typeof ack === "function") {
+            ack({ ok: true })
+        }
+    })
+
     socket.on("offer-draw", (payload, ack) => {
         const user = getUser(socket.id)
         const game = getGame(readGameID(payload))
@@ -466,7 +552,8 @@ export const handleGameEvents = (io, socket) => {
 }
 
 /**
- * Called once per second by the server to enforce time controls.
+ * Called once per second by the server to enforce time controls and to turn
+ * expired reconnect windows into an abandonment the opponent can claim.
  */
 export const handleClockTick = (io) => {
     const finished = tickClocks()
@@ -479,7 +566,16 @@ export const handleClockTick = (io) => {
         settle(io, game)
     }
 
-    if (finished.length > 0) {
+    const abandoned = tickAbandonment(config.abandonGraceSeconds)
+
+    for (const game of abandoned) {
+        console.log(
+            `[Game] ${game.mode} game ${game.id}: ${game.abandoned.color} abandoned`,
+        )
+        emitGame(io, game)
+    }
+
+    if (finished.length > 0 || abandoned.length > 0) {
         emitLobby(io)
     }
 }

@@ -26,12 +26,74 @@ const TIME_CONTROLS = {
  */
 export const RANKED_TIME_CONTROLS = ["blitz", "rapid", "classical"]
 
+// Matchmaking starts with a tight window and widens while a player waits, so
+// small populations still find games without pairing wildly different ratings.
+const RANKED_WINDOW_BASE = 100
+const RANKED_WINDOW_PROVISIONAL = 200
+const RANKED_WINDOW_STEP = 50
+const RANKED_WINDOW_STEP_SECONDS = 10
+const RANKED_WINDOW_MAX = 800
+
+const JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
 export const normalizeTimeControl = (value) => {
     return Object.hasOwn(TIME_CONTROLS, value) ? value : "rapid"
 }
 
 export const isRankedTimeControl = (value) => {
     return RANKED_TIME_CONTROLS.includes(value)
+}
+
+/**
+ * Casual games can still compare ratings even when they are not Elo-rated.
+ * Untimed and tournament-only formats fall back to Rapid.
+ */
+export const ratingFormatFor = (timeControl) => {
+    return isRankedTimeControl(timeControl) ? timeControl : "rapid"
+}
+
+export const ratingForUser = (user, timeControl) => {
+    const value = user?.ratings?.[ratingFormatFor(timeControl)]?.rating
+    const rating = Number(value)
+
+    return Number.isFinite(rating) ? rating : null
+}
+
+const isProvisionalUser = (user, timeControl) => {
+    return Boolean(user?.ratings?.[ratingFormatFor(timeControl)]?.is_provisional)
+}
+
+/**
+ * Width of the acceptable rating difference for a waiting ranked table.
+ * Provisional players get a wider start so they can calibrate.
+ */
+export const rankedWindowFor = (isProvisional, waitedSeconds = 0) => {
+    const base = isProvisional ? RANKED_WINDOW_PROVISIONAL : RANKED_WINDOW_BASE
+    const growth =
+        Math.floor(Math.max(0, waitedSeconds) / RANKED_WINDOW_STEP_SECONDS) *
+        RANKED_WINDOW_STEP
+
+    return Math.min(base + growth, RANKED_WINDOW_MAX)
+}
+
+const generateJoinCode = () => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+        let code = ""
+
+        for (let index = 0; index < 6; index++) {
+            code += JOIN_CODE_ALPHABET[
+                Math.floor(Math.random() * JOIN_CODE_ALPHABET.length)
+            ]
+        }
+
+        const taken = [...games.values()].some((game) => game.joinCode === code)
+
+        if (!taken) {
+            return code
+        }
+    }
+
+    return `T${Date.now().toString(36).toUpperCase().slice(-5)}`
 }
 
 const otherColor = (color) => (color === "white" ? "black" : "white")
@@ -81,6 +143,8 @@ const startGame = (game) => {
     game.resultReason = null
     game.lastMove = null
     game.drawOffer = null
+    game.disconnected = { white: null, black: null }
+    game.abandoned = null
     game.moves = []
     game.twentyMoveCounts = { white: 0, black: 0 }
     game.forca = createForcaState(game.board)
@@ -108,7 +172,15 @@ const finishDraw = (game, reason) => {
     game.turnStartedAt = null
 }
 
-export const createGame = ({ user, timeControl, isPublic, preferredColor, rated = false }) => {
+export const createGame = ({
+    user,
+    timeControl,
+    isPublic,
+    preferredColor,
+    rated = false,
+    ratingWindow = null,
+    privateTable = false,
+}) => {
     currentGameID++
 
     const color =
@@ -118,14 +190,25 @@ export const createGame = ({ user, timeControl, isPublic, preferredColor, rated 
               ? "white"
               : "black"
 
+    const normalizedTimeControl = normalizeTimeControl(timeControl)
+    const normalizedWindow = Number.isFinite(Number(ratingWindow))
+        ? Math.max(0, Number(ratingWindow))
+        : null
+
     const game = {
         id: currentGameID,
         dbGameID: null,
         status: "waiting",
         isPublic: Boolean(isPublic),
+        private: Boolean(privateTable),
+        joinCode: privateTable ? generateJoinCode() : null,
         rated: Boolean(rated),
         mode: rated ? "ranked" : "casual",
-        timeControl: normalizeTimeControl(timeControl),
+        timeControl: normalizedTimeControl,
+        ratingWindow: rated ? null : normalizedWindow,
+        creatorRating: ratingForUser(user, normalizedTimeControl),
+        creatorProvisional: isProvisionalUser(user, normalizedTimeControl),
+        queuedAt: Date.now(),
         player1: user,
         player2: null,
         white: color === "white" ? user : null,
@@ -145,6 +228,8 @@ export const createGame = ({ user, timeControl, isPublic, preferredColor, rated 
         increment: 0,
         turnStartedAt: null,
         drawOffer: null,
+        disconnected: { white: null, black: null },
+        abandoned: null,
         createdAt: new Date().toISOString(),
         startedAt: null,
         finishedAt: null,
@@ -169,18 +254,47 @@ export const getPlayingGames = () =>
     [...games.values()].filter((game) => game.status === "playing")
 
 /**
- * A ranked queue is a waiting ranked table. Pairing players with the same
- * format is enough for the coursework scope; Laravel applies the Elo update
- * once the game is finished.
+ * A ranked queue is a waiting ranked table. Pairing considers the format and
+ * the rating: the waiting player's window widens the longer they wait, and a
+ * provisional player starts with a wider window. When ratings are unknown
+ * (e.g. unit tests or a fresh row) the format is enough.
  */
-export const findWaitingRankedGame = (timeControl, excludeUserID) => {
-    return [...games.values()].find(
-        (game) =>
-            game.rated &&
-            game.status === "waiting" &&
-            game.timeControl === timeControl &&
-            String(game.player1?.id ?? "") !== String(excludeUserID ?? ""),
-    )
+export const findWaitingRankedGame = (timeControl, excludeUserID, user = null) => {
+    const waiting = [...games.values()]
+        .filter(
+            (game) =>
+                game.rated &&
+                game.status === "waiting" &&
+                game.timeControl === timeControl &&
+                String(game.player1?.id ?? "") !== String(excludeUserID ?? ""),
+        )
+        .sort((a, b) => (a.queuedAt ?? 0) - (b.queuedAt ?? 0))
+
+    if (user === null) {
+        return waiting[0]
+    }
+
+    const myRating = ratingForUser(user, timeControl)
+
+    if (myRating === null) {
+        return waiting[0]
+    }
+
+    const myWindow = rankedWindowFor(isProvisionalUser(user, timeControl), 0)
+
+    return waiting.find((game) => {
+        if (game.creatorRating === null || game.creatorRating === undefined) {
+            return true
+        }
+
+        const waitedSeconds = (Date.now() - (game.queuedAt ?? Date.now())) / 1000
+        const theirWindow = rankedWindowFor(
+            game.creatorProvisional,
+            waitedSeconds,
+        )
+
+        return Math.abs(myRating - game.creatorRating) <= Math.max(myWindow, theirWindow)
+    })
 }
 
 /**
@@ -223,6 +337,22 @@ export const joinGame = (gameID, user) => {
         return { error: "game_not_joinable" }
     }
 
+    // A casual table can restrict who joins by rating. Guests have no rating,
+    // so they are only blocked when they would otherwise have one.
+    if (!game.rated && game.ratingWindow !== null && game.ratingWindow !== undefined) {
+        const myRating = ratingForUser(user, game.timeControl)
+        const creatorRating = game.creatorRating
+
+        if (
+            myRating !== null &&
+            creatorRating !== null &&
+            creatorRating !== undefined &&
+            Math.abs(myRating - creatorRating) > game.ratingWindow
+        ) {
+            return { error: "outside_rating_window" }
+        }
+    }
+
     game.player2 = user
 
     if (game.white === null) {
@@ -234,6 +364,29 @@ export const joinGame = (gameID, user) => {
     startGame(game)
 
     return { game, joined: true }
+}
+
+/**
+ * Private casual tables are not listed in the lobby; the opponent joins with
+ * the code (or the link that contains it).
+ */
+export const joinGameByCode = (code, user) => {
+    const normalized = String(code ?? "").trim().toUpperCase()
+
+    if (normalized.length === 0) {
+        return { error: "invalid_code" }
+    }
+
+    const game = [...games.values()].find(
+        (candidate) =>
+            candidate.joinCode === normalized && candidate.status === "waiting",
+    )
+
+    if (!game) {
+        return { error: "code_not_found" }
+    }
+
+    return joinGame(game.id, user)
 }
 
 export const cancelGame = (gameID, user) => {
@@ -393,6 +546,113 @@ const checkEnd = (game) => {
     return null
 }
 
+/**
+ * Marks every active game the player is part of as "waiting for reconnect".
+ * The grace period itself is enforced by the per-second tick, so no timers
+ * leak when the process restarts.
+ */
+export const markUserDisconnected = (userID) => {
+    const changed = []
+
+    for (const game of games.values()) {
+        if (game.status !== "playing") continue
+
+        const color = colorOf(game, { id: String(userID) })
+
+        if (color === null) continue
+
+        game.disconnected[color] = Date.now()
+        changed.push(game)
+    }
+
+    return changed
+}
+
+export const markUserConnected = (userID) => {
+    const changed = []
+
+    for (const game of games.values()) {
+        if (game.status !== "playing") continue
+
+        const color = colorOf(game, { id: String(userID) })
+
+        if (color === null) continue
+
+        let touched = false
+
+        if (game.disconnected[color] !== null) {
+            game.disconnected[color] = null
+            touched = true
+        }
+
+        // A player who returns before the opponent claims can resume.
+        if (game.abandoned !== null && game.abandoned.color === color) {
+            game.abandoned = null
+            touched = true
+        }
+
+        if (touched) {
+            changed.push(game)
+        }
+    }
+
+    return changed
+}
+
+/**
+ * Turns expired grace periods into an "abandoned" state. The opponent decides
+ * whether to claim the victory, Lichess-style, instead of the server awarding
+ * it automatically.
+ */
+export const tickAbandonment = (graceSeconds) => {
+    const changed = []
+    const now = Date.now()
+
+    for (const game of games.values()) {
+        if (game.status !== "playing" || game.abandoned !== null) continue
+
+        for (const color of ["white", "black"]) {
+            const since = game.disconnected[color]
+
+            if (since === null || since === undefined) continue
+
+            if ((now - since) / 1000 < graceSeconds) continue
+
+            game.abandoned = {
+                color,
+                at: new Date(since).toISOString(),
+            }
+            changed.push(game)
+
+            break
+        }
+    }
+
+    return changed
+}
+
+export const claimAbandonedGame = (game, user) => {
+    if (!game || game.status !== "playing") {
+        return { error: "game_not_playing" }
+    }
+
+    if (!isPlayer(game, user)) {
+        return { error: "not_a_player" }
+    }
+
+    if (game.abandoned === null) {
+        return { error: "no_abandonment" }
+    }
+
+    if (colorOf(game, user) === game.abandoned.color) {
+        return { error: "cannot_claim_own_abandonment" }
+    }
+
+    finish(game, otherColor(game.abandoned.color), "abandonment")
+
+    return { game, finished: true }
+}
+
 export const resign = (game, user) => {
     if (!game || game.status !== "playing") {
         return { error: "game_not_playing" }
@@ -477,8 +737,12 @@ export const serializeGame = (game) => {
         status: game.status,
         timeControl: game.timeControl,
         isPublic: game.isPublic,
+        private: game.private,
+        joinCode: game.joinCode,
         rated: game.rated,
         mode: game.mode,
+        ratingWindow: game.ratingWindow,
+        creatorRating: game.creatorRating,
         players: {
             white: publicUser(game.white),
             black: publicUser(game.black),
@@ -494,6 +758,8 @@ export const serializeGame = (game) => {
         increment: game.increment,
         turnStartedAt: game.turnStartedAt,
         drawOffer: game.drawOffer,
+        disconnected: game.disconnected,
+        abandoned: game.abandoned,
         createdAt: game.createdAt,
         startedAt: game.startedAt,
         finishedAt: game.finishedAt,
@@ -506,8 +772,12 @@ export const serializeLobbyGame = (game) => {
         status: game.status,
         timeControl: game.timeControl,
         isPublic: game.isPublic,
+        private: game.private,
         rated: game.rated,
         mode: game.mode,
+        ratingWindow: game.ratingWindow,
+        creatorRating: game.creatorRating,
+        creatorProvisional: game.creatorProvisional,
         players: {
             white: publicUser(game.white),
             black: publicUser(game.black),

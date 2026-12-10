@@ -1,18 +1,30 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
 import { TIME_CONTROLS, useGameStore, timeControlLabel } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
+import { useAuthStore } from '@/stores/auth'
 
+const route = useRoute()
 const router = useRouter()
 const socketStore = useSocketStore()
 const gameStore = useGameStore()
+const authStore = useAuthStore()
 
 const timeControl = ref('rapid')
 const preferredColor = ref('random')
+const privateTable = ref(false)
+const ratingMode = ref('any')
+const ratingWindow = ref(200)
 const creating = ref(false)
+
+const joinCode = ref('')
+const joiningCode = ref(false)
+
+const filterFormat = ref('all')
+const filterRating = ref('all')
 
 const colorOptions = [
   { id: 'random', label: 'Aleatório' },
@@ -20,8 +32,58 @@ const colorOptions = [
   { id: 'black', label: 'Pretas' },
 ]
 
+const windowOptions = [
+  { value: 100, label: '±100' },
+  { value: 200, label: '±200' },
+  { value: 400, label: '±400' },
+]
+
+const formatOptions = [
+  { id: 'all', label: 'Todos os formatos' },
+  { id: 'none', label: 'Sem tempo' },
+  { id: 'blitz', label: 'Blitz' },
+  { id: 'rapid', label: 'Rapid' },
+  { id: 'classical', label: 'Classical' },
+]
+
+const ratingFormatFor = (id) =>
+  ['blitz', 'rapid', 'classical'].includes(id) ? id : 'rapid'
+
+const myRatingFor = (id) =>
+  authStore.currentUser?.ratings?.[ratingFormatFor(id)]?.rating ?? null
+
+const ratingLabel = (game) => {
+  if (game.ratingWindow === null || game.ratingWindow === undefined) {
+    return 'Rating: não importa'
+  }
+
+  return `Rating: ±${game.ratingWindow}`
+}
+
+const matchesRatingFilter = (game) => {
+  if (filterRating.value !== 'window') return true
+  if (game.ratingWindow === null || game.ratingWindow === undefined) return true
+  if (game.creatorRating === null || game.creatorRating === undefined) return true
+
+  const mine = myRatingFor(game.timeControl)
+
+  if (mine === null) return true
+
+  return Math.abs(mine - game.creatorRating) <= game.ratingWindow
+}
+
 const openGames = computed(() =>
-  socketStore.lobby.filter((game) => game.status !== 'finished' && game.mode !== 'ranked'),
+  socketStore.lobby.filter((game) => {
+    if (game.status === 'finished' || game.mode === 'ranked' || game.private) {
+      return false
+    }
+
+    if (filterFormat.value !== 'all' && game.timeControl !== filterFormat.value) {
+      return false
+    }
+
+    return matchesRatingFilter(game)
+  }),
 )
 
 const creatorName = (game) =>
@@ -44,18 +106,21 @@ const createGame = async () => {
   creating.value = true
 
   try {
-    const gameID = await gameStore.createGame({
+    const created = await gameStore.createGame({
       timeControl: timeControl.value,
       preferredColor: preferredColor.value,
+      privateTable: privateTable.value,
+      isPublic: !privateTable.value,
+      ratingWindow: ratingMode.value === 'window' ? ratingWindow.value : null,
     })
 
-    if (gameID === null) {
-      toast.error('Não foi possível criar a partida. Verifica a ligação.')
+    if (created === null) {
+      toast.error(gameStore.lastError?.message ?? 'Não foi possível criar a partida.')
 
       return
     }
 
-    router.push(`/game/${gameID}`)
+    router.push(`/game/${created.gameId}`)
   } finally {
     creating.value = false
   }
@@ -67,12 +132,37 @@ const openGame = (game) => {
   router.push({ path: `/game/${game.id}`, query })
 }
 
+const enterByCode = async (code = joinCode.value) => {
+  if (joiningCode.value || !socketStore.isOnline) return
+
+  joiningCode.value = true
+
+  try {
+    const ok = await gameStore.joinByCode(code)
+
+    if (!ok) {
+      toast.error(gameStore.lastError?.message ?? 'Código inválido.')
+
+      return
+    }
+
+    router.push(`/game/${gameStore.activeGameID}`)
+  } finally {
+    joiningCode.value = false
+  }
+}
+
 const createInterval = ref(null)
 
-onMounted(() => {
+onMounted(async () => {
   socketStore.init()
   gameStore.init()
   socketStore.refreshLobby()
+
+  if (typeof route.query.code === 'string' && route.query.code.length > 0) {
+    joinCode.value = route.query.code.toUpperCase()
+    await enterByCode(joinCode.value)
+  }
 
   createInterval.value = setInterval(refresh, 15000)
 })
@@ -161,6 +251,70 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <div class="mt-5">
+        <h3 class="text-sm font-semibold text-muted-foreground">
+          Rating do adversário
+        </h3>
+
+        <div class="mt-2 flex flex-wrap gap-3">
+          <button
+            type="button"
+            class="rounded-xl border-2 px-5 py-2.5 text-sm font-semibold transition-colors"
+            :class="
+              ratingMode === 'any'
+                ? 'border-primary bg-secondary'
+                : 'border-border bg-card hover:border-primary/60'
+            "
+            :aria-pressed="ratingMode === 'any'"
+            @click="ratingMode = 'any'"
+          >
+            Não importa
+          </button>
+          <button
+            type="button"
+            class="rounded-xl border-2 px-5 py-2.5 text-sm font-semibold transition-colors"
+            :class="
+              ratingMode === 'window'
+                ? 'border-primary bg-secondary'
+                : 'border-border bg-card hover:border-primary/60'
+            "
+            :aria-pressed="ratingMode === 'window'"
+            @click="ratingMode = 'window'"
+          >
+            Perto do meu rating
+          </button>
+        </div>
+
+        <div v-if="ratingMode === 'window'" class="mt-3 flex flex-wrap gap-2">
+          <button
+            v-for="option in windowOptions"
+            :key="option.value"
+            type="button"
+            class="rounded-lg border px-4 py-1.5 text-sm font-semibold transition-colors"
+            :class="
+              ratingWindow === option.value
+                ? 'border-primary bg-secondary text-primary'
+                : 'border-border bg-card hover:border-primary/60'
+            "
+            @click="ratingWindow = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-5 rounded-xl border border-dashed p-4">
+        <label class="flex items-start gap-3">
+          <input v-model="privateTable" type="checkbox" class="mt-1 size-4" />
+          <span>
+            <strong class="block text-sm">Mesa privada</strong>
+            <span class="text-sm text-muted-foreground">
+              Não aparece no lobby. Partilha o link ou o código com o teu adversário.
+            </span>
+          </span>
+        </label>
+      </div>
+
       <div class="mt-6">
         <Button
           size="lg"
@@ -172,17 +326,56 @@ onUnmounted(() => {
       </div>
     </section>
 
+    <section class="mt-8 rounded-xl border bg-card p-5">
+      <h2 class="text-lg font-bold">Entrar com código</h2>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Recebeste um código de uma mesa privada? Introduz aqui.
+      </p>
+
+      <form class="mt-3 flex flex-wrap gap-2" @submit.prevent="enterByCode()">
+        <input
+          v-model="joinCode"
+          type="text"
+          maxlength="12"
+          placeholder="Ex.: K7M2QP"
+          class="w-44 rounded-md border border-border bg-background px-3 py-2 text-sm font-semibold uppercase tracking-widest"
+        />
+        <Button type="submit" :disabled="joiningCode || !joinCode || !socketStore.isOnline">
+          {{ joiningCode ? 'A entrar…' : 'Entrar' }}
+        </Button>
+      </form>
+    </section>
+
     <section class="mt-8">
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <h2 class="text-lg font-bold">Mesas abertas</h2>
         <Button variant="outline" size="sm" @click="refresh">Atualizar</Button>
+      </div>
+
+      <div class="mt-3 flex flex-wrap gap-2">
+        <select
+          v-model="filterFormat"
+          class="rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+        >
+          <option v-for="option in formatOptions" :key="option.id" :value="option.id">
+            {{ option.label }}
+          </option>
+        </select>
+
+        <select
+          v-model="filterRating"
+          class="rounded-md border border-border bg-background px-3 py-1.5 text-sm"
+        >
+          <option value="all">Qualquer rating</option>
+          <option value="window">Dentro da janela de rating</option>
+        </select>
       </div>
 
       <p
         v-if="openGames.length === 0"
         class="mt-4 rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
       >
-        Não há mesas abertas. Cria uma e espera pelo oponente.
+        Não há mesas abertas com estes filtros. Cria uma e espera pelo oponente.
       </p>
 
       <ul v-else class="mt-4 divide-y rounded-xl border bg-card">
@@ -203,6 +396,7 @@ onUnmounted(() => {
             </p>
             <p class="text-sm text-muted-foreground">
               {{ timeControlLabel(game.timeControl) }} ·
+              {{ ratingLabel(game) }} ·
               {{ game.status === 'waiting' ? 'À espera de oponente' : 'A decorrer' }}
             </p>
           </div>

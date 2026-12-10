@@ -4,4 +4,6 @@ export const config = {
     path: process.env.SOCKET_PATH || "/socket.io",
     apiUrl: process.env.API_URL || "",
     internalToken: process.env.INTERNAL_API_TOKEN || "",
+    // Seconds a player has to reconnect before the opponent may claim victory.
+    abandonGraceSeconds: Number(process.env.ABANDON_GRACE_SECONDS) || 60,
 }

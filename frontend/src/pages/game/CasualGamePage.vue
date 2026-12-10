@@ -86,6 +86,10 @@ const details = computed(() => {
   if (!game.value) return ''
 
   const base = timeControlLabel(game.value.timeControl)
+  const ratingNote =
+    game.value.ratingWindow === null || game.value.ratingWindow === undefined
+      ? 'Rating livre'
+      : `Rating ±${game.value.ratingWindow}`
 
   if (gameStore.isSpectator) {
     return `${base} · ${isRanked.value ? 'Ranked' : 'Casual'} · Estás a assistir`
@@ -93,8 +97,25 @@ const details = computed(() => {
 
   return isRanked.value
     ? `${base} · Ranked · Altera o rating`
-    : `${base} · Sem entrada · Não altera o rating`
+    : `${base} · Sem entrada · ${ratingNote}`
 })
+
+const privateLink = computed(() => {
+  if (!game.value?.joinCode || typeof window === 'undefined') return ''
+
+  return `${window.location.origin}/play?code=${game.value.joinCode}`
+})
+
+const copyInvite = async () => {
+  if (!privateLink.value) return
+
+  try {
+    await navigator.clipboard.writeText(privateLink.value)
+    toast.success('Link da mesa copiado.')
+  } catch {
+    toast.error('Não foi possível copiar o link.')
+  }
+}
 
 const drawOfferIsMine = computed(() => {
   const offer = game.value?.drawOffer
@@ -113,6 +134,30 @@ const drawOfferIsIncoming = computed(() => {
   )
 })
 
+const opponentAbandoned = computed(() => {
+  const state = game.value
+
+  if (!isPlayer.value || state?.status !== 'playing' || !state.abandoned) return false
+
+  return state.abandoned.color === gameStore.opponentColor
+})
+
+const opponentDisconnected = computed(() => {
+  const state = game.value
+
+  if (!isPlayer.value || state?.status !== 'playing' || opponentAbandoned.value) {
+    return false
+  }
+
+  return Boolean(state.disconnected?.[gameStore.opponentColor])
+})
+
+const claimVictory = async () => {
+  const ack = await gameStore.claimVictory()
+
+  if (!ack.ok) toast.error('Não foi possível reclamar a vitória.')
+}
+
 const reasonLabel = (reason) => {
   const labels = {
     capture_all: 'todas as peças capturadas',
@@ -120,6 +165,7 @@ const reasonLabel = (reason) => {
     resign: 'desistência',
     timeout: 'tempo esgotado',
     agreement: 'acordo mútuo',
+    abandonment: 'abandono do adversário',
     forca: 'regra da forçada',
     threefold_repetition: 'repetição de posição',
     twenty_moves: 'regra dos 20 lances',
@@ -348,8 +394,39 @@ watch(
       >
         {{ statusMessage }}
         <template v-if="!isRanked">
-          Partilha o endereço desta página com o teu adversário.
+          <template v-if="game.joinCode">
+            <span class="mt-2 block">
+              Código da mesa:
+              <strong class="tracking-widest">{{ game.joinCode }}</strong>
+            </span>
+            <span class="mt-1 block break-all text-xs font-normal">
+              {{ privateLink }}
+            </span>
+            <Button size="sm" variant="outline" class="mt-2 border-foreground" @click="copyInvite">
+              Copiar link
+            </Button>
+          </template>
+          <template v-else>
+            Partilha o endereço desta página com o teu adversário.
+          </template>
         </template>
+      </div>
+
+      <div
+        v-else-if="opponentAbandoned"
+        role="status"
+        class="flex flex-wrap items-center gap-3 rounded-xl border border-[#E0C9A0] bg-[#FBF4E6] px-4 py-3.5 text-sm font-semibold"
+      >
+        O adversário abandonou a partida. Podes reclamar a vitória.
+        <Button size="sm" @click="claimVictory">Reclamar vitória</Button>
+      </div>
+
+      <div
+        v-else-if="opponentDisconnected"
+        role="status"
+        class="rounded-xl border px-4 py-3.5 text-sm font-semibold text-muted-foreground"
+      >
+        O adversário perdeu a ligação. A aguardar que volte…
       </div>
 
       <div

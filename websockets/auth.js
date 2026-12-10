@@ -33,6 +33,7 @@ export const resolveUserFromToken = async (token) => {
             id: String(user.id),
             name: String(user.name || "Jogador"),
             guest: false,
+            ratings: user.ratings ?? null,
         }
     } catch {
         return null

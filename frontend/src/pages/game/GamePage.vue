@@ -132,6 +132,10 @@ onMounted(() => {
         <li>• O relógio corre no servidor; esgotar o tempo é derrota.</li>
         <li>• Desistência e empate por acordo também contam para o Elo.</li>
         <li>• O Elo é independente por formato: Blitz, Rapid e Classical.</li>
+        <li>
+          • O emparelhamento começa perto do teu rating e alarga a janela
+          enquanto esperas. Contas provisórias têm uma janela maior.
+        </li>
       </ul>
     </section>
 

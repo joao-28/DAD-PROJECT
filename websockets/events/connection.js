@@ -1,6 +1,24 @@
-import { addUser, getUserCount, removeUser } from "../state/connection.js"
-import { removeWaitingRankedGamesFor } from "../state/game.js"
+import {
+    addUser,
+    getUserCount,
+    getUserSocketCount,
+    removeUser,
+} from "../state/connection.js"
+import {
+    markUserConnected,
+    markUserDisconnected,
+    removeWaitingRankedGamesFor,
+    serializeGame,
+} from "../state/game.js"
 import { resolveSocketIdentity } from "../auth.js"
+
+const room = (gameID) => `game-${gameID}`
+
+const emitPresence = (io, games) => {
+    for (const game of games) {
+        io.to(room(game.id)).emit("game-change", serializeGame(game))
+    }
+}
 
 export const handleConnectionEvents = (io, socket) => {
     /**
@@ -28,6 +46,10 @@ export const handleConnectionEvents = (io, socket) => {
 
         console.log(`[Connection] ${added.name} joined the server`)
         console.log(`[Connection] ${getUserCount()} users online`)
+
+        // The player may have reconnected inside the grace window: clear the
+        // abandonment flags before the opponent can claim.
+        emitPresence(io, markUserConnected(added.id))
     })
 
     socket.on("leave", () => {
@@ -46,8 +68,13 @@ export const handleConnectionEvents = (io, socket) => {
         console.log(`[Connection] Socket ${socket.id} disconnected: ${reason}`)
 
         if (user) {
-            removeWaitingRankedGamesFor(user.id)
-            console.log(`[Connection] ${user.name} is offline`)
+            // Another tab may still be open: only the last socket disconnecting
+            // starts the abandon timer.
+            if (getUserSocketCount(user.id) === 0) {
+                removeWaitingRankedGamesFor(user.id)
+                emitPresence(io, markUserDisconnected(user.id))
+                console.log(`[Connection] ${user.name} is offline`)
+            }
         }
 
         console.log(`[Connection] ${getUserCount()} users online`)

@@ -6,11 +6,21 @@ import {
     findWaitingRankedGame,
     isRankedTimeControl,
     joinGame,
+    joinGameByCode,
+    rankedWindowFor,
     removeWaitingRankedGamesFor,
     serializeGame,
+    serializeLobby,
 } from "../state/game.js"
 
 const player = (id, name) => ({ id: String(id), name, guest: false })
+
+const ratedPlayer = (id, name, format, rating, provisional = false) => ({
+    ...player(id, name),
+    ratings: {
+        [format]: { rating, is_provisional: provisional },
+    },
+})
 
 test("a ranked game is serialized with the rated flag and ranked mode", () => {
     const game = createGame({
@@ -97,4 +107,71 @@ test("leaving the queue removes the player's waiting ranked table", () => {
 
     assert.equal(removeWaitingRankedGamesFor(77), true)
     assert.equal(findWaitingRankedGame("rapid", 78), undefined)
+})
+
+test("the ranked window widens over time and starts wider for provisional players", () => {
+    assert.equal(rankedWindowFor(false, 0), 100)
+    assert.equal(rankedWindowFor(false, 9), 100)
+    assert.equal(rankedWindowFor(false, 10), 150)
+    assert.equal(rankedWindowFor(false, 25), 200)
+    assert.equal(rankedWindowFor(true, 0), 200)
+    assert.equal(rankedWindowFor(false, 10_000), 800)
+})
+
+test("ranked matchmaking respects the dynamic rating window", () => {
+    const waiting = createGame({
+        user: ratedPlayer(500, "Ana", "rapid", 1000),
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    const near = ratedPlayer(501, "Rui", "rapid", 1050)
+
+    assert.equal(findWaitingRankedGame("rapid", 501, near).id, waiting.id)
+
+    const far = ratedPlayer(502, "Zé", "rapid", 1600)
+
+    assert.equal(findWaitingRankedGame("rapid", 502, far), undefined)
+})
+
+test("private casual tables are hidden from the lobby and joinable by code", () => {
+    const host = player(600, "Host")
+    const game = createGame({
+        user: host,
+        timeControl: "rapid",
+        isPublic: false,
+        preferredColor: "white",
+        privateTable: true,
+    })
+
+    assert.ok(game.joinCode)
+    assert.equal(
+        serializeLobby().some((entry) => entry.id === game.id),
+        false,
+    )
+
+    const result = joinGameByCode(game.joinCode.toLowerCase(), player(601, "Guest"))
+
+    assert.equal(result.joined, true)
+    assert.equal(result.game.status, "playing")
+})
+
+test("a casual table with a rating window rejects an opponent far outside it", () => {
+    const game = createGame({
+        user: ratedPlayer(700, "Host", "rapid", 1000),
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        ratingWindow: 100,
+    })
+
+    const result = joinGame(game.id, ratedPlayer(701, "Longe", "rapid", 1400))
+
+    assert.equal(result.error, "outside_rating_window")
+
+    const near = joinGame(game.id, ratedPlayer(702, "Perto", "rapid", 1060))
+
+    assert.equal(near.joined, true)
 })

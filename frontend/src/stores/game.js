@@ -113,11 +113,19 @@ export const useGameStore = defineStore('game', () => {
     socket.on('connect', rejoin)
   }
 
-  const createGame = async ({ timeControl, preferredColor, isPublic = true }) => {
+  const createGame = async ({
+    timeControl,
+    preferredColor,
+    isPublic = true,
+    privateTable = false,
+    ratingWindow = null,
+  }) => {
     const ack = await emitWithAck('create-game', {
       timeControl,
       preferredColor,
       isPublic,
+      private: privateTable,
+      ratingWindow,
     })
 
     if (!ack.ok) {
@@ -129,7 +137,31 @@ export const useGameStore = defineStore('game', () => {
     reset()
     activeGameID.value = ack.gameId
 
-    return ack.gameId
+    return ack
+  }
+
+  const joinByCode = async (code) => {
+    const ack = await emitWithAck('join-by-code', { code })
+
+    if (!ack.ok) {
+      const messages = {
+        code_not_found: 'Não há nenhuma mesa privada com esse código.',
+        invalid_code: 'Escreve um código válido.',
+      }
+
+      lastError.value = {
+        code: ack.error,
+        message: messages[ack.error] ?? 'Não foi possível entrar na mesa privada.',
+      }
+
+      return false
+    }
+
+    reset()
+    activeGameID.value = ack.gameId
+    spectating.value = false
+
+    return true
   }
 
   const findRankedGame = async (timeControl) => {
@@ -219,6 +251,9 @@ export const useGameStore = defineStore('game', () => {
   const resign = () =>
     emitWithAck('resign', { gameId: activeGameID.value })
 
+  const claimVictory = () =>
+    emitWithAck('claim-victory', { gameId: activeGameID.value })
+
   const offerDraw = () =>
     emitWithAck('offer-draw', { gameId: activeGameID.value })
 
@@ -262,9 +297,11 @@ export const useGameStore = defineStore('game', () => {
     createGame,
     findRankedGame,
     joinGame,
+    joinByCode,
     spectateGame,
     makeMove,
     resign,
+    claimVictory,
     offerDraw,
     respondDraw,
     cancelGame,
