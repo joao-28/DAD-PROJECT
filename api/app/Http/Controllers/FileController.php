@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -11,10 +12,17 @@ use Illuminate\Support\Facades\Storage;
  */
 class FileController extends Controller
 {
+    private const IMAGE_RULES = [
+        'image',
+        'mimetypes:image/jpeg,image/png,image/gif,image/webp',
+        'max:2048',
+        'dimensions:max_width=4096,max_height=4096',
+    ];
+
     public function uploadUserPhoto(Request $request)
     {
         $request->validate([
-            'photo' => ['required', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048'],
+            'photo' => ['required', ...self::IMAGE_RULES],
         ]);
 
         $path = $request->file('photo')->store('photos', 'public');
@@ -28,7 +36,7 @@ class FileController extends Controller
     {
         $request->validate([
             'cardfaces' => ['required'],
-            'cardfaces.*' => ['image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048'],
+            'cardfaces.*' => self::IMAGE_RULES,
         ]);
 
         $files = is_array($request->file('cardfaces'))
@@ -58,8 +66,35 @@ class FileController extends Controller
             abort(422);
         }
 
+        $user = $request->user();
+
+        if ($user === null || ! $this->ownsFile($user, $relative)) {
+            abort(403);
+        }
+
         Storage::disk('public')->delete($relative);
 
         return response()->noContent();
+    }
+
+    /**
+     * A player may only delete the profile photo or a theme image they own.
+     * Admins keep the ability to clean up orphaned files.
+     */
+    private function ownsFile(User $user, string $relative): bool
+    {
+        if ($user->role === 'admin') {
+            return true;
+        }
+
+        if (str_starts_with($relative, 'photos/')) {
+            $expected = '/storage/'.$relative;
+
+            return $user->photo_url === $expected;
+        }
+
+        return $user->boardThemes()
+            ->whereHas('faces', fn ($query) => $query->where('face_image_url', '/storage/'.$relative))
+            ->exists();
     }
 }

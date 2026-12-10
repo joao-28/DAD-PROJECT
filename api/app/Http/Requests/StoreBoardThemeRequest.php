@@ -39,6 +39,7 @@ class StoreBoardThemeRequest extends FormRequest
                 'image',
                 'mimes:jpeg,png,jpg,gif,webp',
                 'max:2048',
+                'dimensions:max_width=4096,max_height=4096',
             ],
         ];
     }

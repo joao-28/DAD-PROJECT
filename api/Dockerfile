@@ -19,10 +19,14 @@ COPY . .
 RUN composer dump-autoload --optimize --no-scripts \
     && mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views bootstrap/cache \
     && touch database/database.sqlite \
+    && chown -R www-data:www-data storage bootstrap/cache database \
     && chmod -R 775 storage bootstrap/cache database
 
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
+
+# Run the application as the unprivileged user shipped with the PHP image.
+USER www-data
 
 EXPOSE 8000
 

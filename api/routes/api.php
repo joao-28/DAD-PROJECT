@@ -20,8 +20,8 @@ Route::get('metadata', fn () => [
     'version' => '0.1.0',
 ]);
 
-Route::post('register', [AuthController::class, 'register']);
-Route::post('login', [AuthController::class, 'login']);
+Route::post('register', [AuthController::class, 'register'])->middleware('throttle:login');
+Route::post('login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::get('settings', [PlatformSettingController::class, 'show']);
 Route::get('ladder', [LadderController::class, 'index']);

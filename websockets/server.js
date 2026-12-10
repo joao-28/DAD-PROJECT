@@ -26,10 +26,16 @@ const handleHttpRequest = (request, response) => {
 export const serverStart = (port = config.port) => {
     server.http = createServer(handleHttpRequest)
 
+    const allowedOrigins = config.corsOrigin
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+
     server.io = new Server(server.http, {
         path: config.path,
         cors: {
-            origin: config.corsOrigin,
+            // No list means the socket is only reachable from the same origin.
+            origin: allowedOrigins.length > 0 ? allowedOrigins : false,
         },
     })
 
