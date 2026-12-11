@@ -15,6 +15,11 @@ const uploading = ref(false)
 const fileInput = ref(null)
 const previewUrl = ref(null)
 
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024
+const MAX_PHOTO_SOURCE_BYTES = 10 * 1024 * 1024
+const MAX_PHOTO_DIMENSION = 1600
+const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+
 const formats = [
   { id: 'blitz', label: 'Blitz' },
   { id: 'rapid', label: 'Rapid' },
@@ -49,6 +54,69 @@ const clearPreview = () => {
   }
 }
 
+const loadImage = (file) =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const image = new Image()
+
+    image.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(image)
+    }
+
+    image.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('invalid_image'))
+    }
+
+    image.src = url
+  })
+
+const canvasToBlob = (canvas, quality) =>
+  new Promise((resolve) => {
+    canvas.toBlob(resolve, 'image/jpeg', quality)
+  })
+
+// Downscale and re-encode in the browser so a large phone photo still fits the
+// 2 MB server limit. Animated GIFs are sent untouched to keep the animation.
+const preparePhoto = async (file) => {
+  const image = await loadImage(file)
+  const largestSide = Math.max(image.width, image.height)
+  const scale = largestSide > MAX_PHOTO_DIMENSION ? MAX_PHOTO_DIMENSION / largestSide : 1
+  const width = Math.max(1, Math.round(image.width * scale))
+  const height = Math.max(1, Math.round(image.height * scale))
+
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+
+  const context = canvas.getContext('2d')
+
+  if (!context) return file
+
+  // JPEG has no alpha channel: paint white first so transparent PNGs do not
+  // turn black.
+  context.fillStyle = '#ffffff'
+  context.fillRect(0, 0, width, height)
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(image, 0, 0, width, height)
+
+  for (const quality of [0.85, 0.7, 0.6]) {
+    const blob = await canvasToBlob(canvas, quality)
+
+    if (blob && blob.size <= MAX_PHOTO_BYTES) {
+      const name = file.name.replace(/\.[^.]+$/, '') || 'foto'
+
+      return new File([blob], `${name}.jpg`, {
+        type: 'image/jpeg',
+        lastModified: Date.now(),
+      })
+    }
+  }
+
+  return null
+}
+
 const uploadPhoto = async (file) => {
   uploading.value = true
 
@@ -71,8 +139,15 @@ const uploadPhoto = async (file) => {
 
     const errors = exception?.response?.data?.errors
     const first = errors ? Object.values(errors).flat()[0] : null
+    const status = exception?.response?.status
+    const fallback = {
+      401: 'A tua sessão expirou. Entra novamente.',
+      404: 'O serviço de uploads não está disponível no servidor.',
+      413: 'A imagem é demasiado grande.',
+      422: 'A imagem não é válida. Usa PNG, JPG, GIF ou WebP até 2 MB.',
+    }[status]
 
-    toast.error(first ?? 'Não foi possível carregar a fotografia')
+    toast.error(first ?? fallback ?? 'Não foi possível carregar a fotografia')
   } finally {
     uploading.value = false
 
@@ -82,14 +157,54 @@ const uploadPhoto = async (file) => {
   }
 }
 
-const onFileChange = (event) => {
-  const file = event.target.files?.[0] ?? null
+const onFileChange = async (event) => {
+  const input = event.target
+  const file = input.files?.[0] ?? null
 
   if (!file) return
 
-  clearPreview()
-  previewUrl.value = URL.createObjectURL(file)
-  uploadPhoto(file)
+  if (!PHOTO_TYPES.includes(file.type)) {
+    toast.error('Formato não suportado. Usa PNG, JPG, GIF ou WebP.')
+    input.value = ''
+
+    return
+  }
+
+  if (file.type === 'image/gif' && file.size > MAX_PHOTO_BYTES) {
+    toast.error('O GIF não pode exceder 2 MB. Usa um GIF mais pequeno ou uma imagem JPG/PNG.')
+    input.value = ''
+
+    return
+  }
+
+  if (file.size > MAX_PHOTO_SOURCE_BYTES) {
+    toast.error('A imagem original não pode exceder 10 MB.')
+    input.value = ''
+
+    return
+  }
+
+  uploading.value = true
+
+  try {
+    const prepared = file.type === 'image/gif' ? file : await preparePhoto(file)
+
+    if (!prepared) {
+      toast.error('Não foi possível reduzir a imagem para 2 MB. Tenta outra fotografia.')
+      input.value = ''
+
+      return
+    }
+
+    clearPreview()
+    previewUrl.value = URL.createObjectURL(prepared)
+    await uploadPhoto(prepared)
+  } catch {
+    toast.error('Não foi possível ler a imagem. Tenta novamente.')
+    input.value = ''
+  } finally {
+    uploading.value = false
+  }
 }
 
 onUnmounted(clearPreview)
@@ -105,8 +220,11 @@ const save = async () => {
 
     authStore.currentUser = response.data.data ?? response.data
     toast.success('Perfil atualizado')
-  } catch {
-    toast.error('Não foi possível guardar o perfil')
+  } catch (exception) {
+    const errors = exception?.response?.data?.errors
+    const first = errors ? Object.values(errors).flat()[0] : null
+
+    toast.error(first ?? 'Não foi possível guardar o perfil')
   } finally {
     saving.value = false
   }

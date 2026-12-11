@@ -82,6 +82,63 @@ const positionCounts = new Map([
   [getPositionKey(board.value, currentTurn.value), 1],
 ])
 
+// Moves are animated with an overlay piece so captures are visible square by
+// square instead of teleporting to the final destination.
+const animation = ref(null)
+let animationTimer = null
+
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+
+const stopAnimation = () => {
+  if (animationTimer !== null) {
+    clearTimeout(animationTimer)
+    animationTimer = null
+  }
+
+  animation.value = null
+}
+
+const animateMove = ({ fromBoard, path, captured, piece, onDone }) => {
+  stopAnimation()
+
+  if (!piece || !Array.isArray(path) || path.length < 2 || prefersReducedMotion()) {
+    onDone?.()
+
+    return
+  }
+
+  animation.value = {
+    fromBoard,
+    path,
+    captured: Array.isArray(captured) ? captured : [],
+    piece,
+    index: 0,
+  }
+
+  const advance = () => {
+    const current = animation.value
+
+    if (!current) return
+
+    if (current.index < current.path.length - 1) {
+      current.index += 1
+      animationTimer = setTimeout(advance, 230)
+
+      return
+    }
+
+    animationTimer = setTimeout(() => {
+      animation.value = null
+      animationTimer = null
+      onDone?.()
+    }, 230)
+  }
+
+  animationTimer = setTimeout(advance, 120)
+}
+
 const otherColor = (color) => {
   return color === 'white' ? 'black' : 'white'
 }
@@ -100,6 +157,8 @@ const activeTurn = computed(() =>
 )
 
 const isPlayerTurn = computed(() => {
+  if (animation.value) return false
+
   if (isNetwork.value) {
     return (
       props.networkState.status === 'playing' &&
@@ -244,9 +303,12 @@ onMounted(() => {
   }
 })
 
-onUnmounted(stopClock)
+onUnmounted(() => {
+  stopClock()
+  stopAnimation()
+})
 
-const finishMove = (nextBoard) => {
+const finishMove = (nextBoard, move) => {
   const mover = currentTurn.value
   const nextTurn = otherColor(mover)
 
@@ -271,15 +333,29 @@ const finishMove = (nextBoard) => {
     forca.value,
   )
 
-  board.value = nextBoard
-  selectedPath.value = []
+  // Keep the old board visible while the overlay piece jumps along the path;
+  // the authoritative state is committed when the animation ends.
+  const fromBoard = board.value
+  const from = move?.from ?? move?.path?.[0] ?? null
+  const piece = from ? (fromBoard[from.row]?.[from.col] ?? null) : null
 
-  const key = getPositionKey(nextBoard, nextTurn)
-  const occurrences = positionCounts.get(key) ?? 0
+  animateMove({
+    fromBoard,
+    path: move?.path ?? [],
+    captured: move?.captured ?? [],
+    piece,
+    onDone: () => {
+      board.value = nextBoard
+      selectedPath.value = []
 
-  positionCounts.set(key, occurrences + 1)
+      const key = getPositionKey(nextBoard, nextTurn)
+      const occurrences = positionCounts.get(key) ?? 0
 
-  currentTurn.value = nextTurn
+      positionCounts.set(key, occurrences + 1)
+
+      currentTurn.value = nextTurn
+    },
+  })
 }
 
 const displayOrder = computed(() => {
@@ -316,6 +392,23 @@ const availableMoves = computed(() => {
 
 // Mostra a peça na posição intermédia durante a captura.
 const displayBoard = computed(() => {
+  if (animation.value) {
+    const { fromBoard, path, captured, index } = animation.value
+    const preview = fromBoard.map((row) => [...row])
+
+    // The moving piece lives in the overlay; the source square stays empty
+    // and captured pieces disappear only after the jump passes them.
+    preview[path[0].row][path[0].col] = null
+
+    for (let step = 0; step < index; step += 1) {
+      const square = captured[step]
+
+      if (square) preview[square.row][square.col] = null
+    }
+
+    return preview
+  }
+
   const source = activeBoard.value
 
   if (selectedPath.value.length < 2) return source
@@ -329,6 +422,22 @@ const displayBoard = computed(() => {
   preview[to.row][to.col] = piece
 
   return preview
+})
+
+const displayedIndex = (value) =>
+  props.playerColor === 'black' ? 7 - value : value
+
+const movingStyle = computed(() => {
+  const current = animation.value
+
+  if (!current) return undefined
+
+  const square = current.path[current.index]
+
+  return {
+    left: `${displayedIndex(square.col) * 12.5}%`,
+    top: `${displayedIndex(square.row) * 12.5}%`,
+  }
 })
 
 const isSelected = (row, col) => {
@@ -391,7 +500,11 @@ const selectPiece = (row, col) => {
       )
 
       if (nextBoard) {
-        finishMove(nextBoard)
+        const completeMove = matchingMoves.find(
+          (move) => move.path.length === nextPath.length,
+        )
+
+        finishMove(nextBoard, completeMove)
       }
     } else {
       selectedPath.value = nextPath
@@ -481,7 +594,7 @@ watch(
       )
 
       if (nextBoard) {
-        finishMove(nextBoard)
+        finishMove(nextBoard, move)
       }
     }, 500)
 
@@ -497,6 +610,79 @@ watch(
     selectedPath.value = []
   },
 )
+
+// Replay the opponent's move as a jump. The server sends `lastMove` with the
+// full path and captured squares, so single and multiple captures animate.
+let lastNetworkGameID = null
+let lastNetworkMoveCount = 0
+let lastNetworkBoard = null
+
+watch(
+  () => [
+    props.networkState?.id,
+    props.networkState?.moves,
+    props.networkState?.lastMove,
+  ],
+  ([gameID, movesCount, lastMove]) => {
+    if (!isNetwork.value) return
+
+    const id = gameID ?? null
+    const count = Number(movesCount ?? 0)
+
+    if (lastNetworkBoard === null || id !== lastNetworkGameID) {
+      lastNetworkGameID = id
+      lastNetworkMoveCount = count
+      lastNetworkBoard = props.networkState?.board ?? null
+
+      return
+    }
+
+    if (count <= lastNetworkMoveCount) {
+      if (!animation.value) {
+        lastNetworkBoard = props.networkState?.board ?? lastNetworkBoard
+      }
+
+      return
+    }
+
+    const path = Array.isArray(lastMove?.path) ? lastMove.path : null
+    const fromBoard = lastNetworkBoard
+
+    lastNetworkMoveCount = count
+
+    if (!fromBoard || !path || path.length < 2) {
+      lastNetworkBoard = props.networkState?.board ?? lastNetworkBoard
+
+      return
+    }
+
+    animateMove({
+      fromBoard,
+      path,
+      captured: lastMove?.captured ?? [],
+      piece: fromBoard[path[0].row]?.[path[0].col] ?? null,
+      onDone: () => {
+        lastNetworkBoard = props.networkState?.board ?? lastNetworkBoard
+        selectedPath.value = []
+      },
+    })
+  },
+  { immediate: true },
+)
+
+const isGameOver = computed(() => Boolean(winner.value || drawReason.value))
+
+const resign = () => {
+  if (isNetwork.value || isGameOver.value) return
+
+  winner.value = otherColor(props.playerColor)
+  drawReason.value = null
+  selectedPath.value = []
+  stopAnimation()
+  stopClock()
+}
+
+defineExpose({ resign, isGameOver })
 </script>
 
 <template>
@@ -575,15 +761,49 @@ watch(
         </span>
       </button>
     </div>
+    <span
+      v-if="animation"
+      class="moving-layer"
+      :style="movingStyle"
+      aria-hidden="true"
+    >
+      <span
+        class="piece"
+        :class="animation.piece.color"
+        :style="pieceStyle(animation.piece)"
+      >
+        <img
+          v-if="animation.piece.king && !pieceImage(animation.piece)"
+          :src="crownIcon"
+          class="crown"
+          alt=""
+          draggable="false"
+        />
+      </span>
+    </span>
   </div>
 </template>
 
 <style scoped>
 .board {
+  position: relative;
   width: 100%;
   max-width: 560px;
   margin: 20px auto;
   border: 6px solid #2F4A22;
+}
+
+.moving-layer {
+  position: absolute;
+  z-index: 5;
+  width: 12.5%;
+  height: 12.5%;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transition:
+    left 180ms ease-in-out,
+    top 180ms ease-in-out;
 }
 
 .board-row {

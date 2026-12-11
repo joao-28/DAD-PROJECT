@@ -180,11 +180,11 @@ const logout = () => {
       <div class="order-2 flex items-center gap-3 text-sm sm:order-3">
         <span
           v-if="authStore.isLoggedIn"
-          class="inline-flex items-center gap-2 rounded-md border border-white/25 bg-[#3F6630] px-3 py-2 font-semibold text-white"
+          class="inline-flex items-center gap-2 rounded-md border border-white/25 bg-[#3F6630] px-3 py-2 font-normal text-white"
           title="Saldo da carteira"
         >
-          Saldo
-          <b class="tabular-nums">{{ authStore.currentUser?.wallet?.balance ?? 0 }} Ð</b>
+          <span class="font-bold">Saldo</span>
+          <span class="tabular-nums">{{ authStore.currentUser?.wallet?.balance ?? 0 }} Ð</span>
         </span>
 
         <details v-if="authStore.isLoggedIn" ref="accountMenu" class="relative" @toggle="onAccountToggle">

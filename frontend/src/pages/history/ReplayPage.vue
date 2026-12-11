@@ -3,7 +3,7 @@ import { computed, inject, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import axios from 'axios'
 import { Button } from '@/components/ui/button'
-import { applyMove, generateBoard } from '@/lib/gamelogic'
+import { applyMove, generateBoard, getLegalMoves } from '@/lib/gamelogic'
 import { timeControlLabel } from '@/stores/game'
 
 const apiBaseURL = inject('apiBaseURL')
@@ -37,6 +37,108 @@ const colorOf = (move, index) => {
   return index % 2 === 0 ? 'white' : 'black'
 }
 
+const squareName = (square) => {
+  if (!square || typeof square.row !== 'number' || typeof square.col !== 'number') {
+    return '—'
+  }
+
+  return `${String.fromCharCode(97 + square.col)}${8 - square.row}`
+}
+
+const parseSquare = (value) => {
+  const match = /^([a-h])([1-8])$/i.exec(String(value ?? ''))
+
+  if (!match) return null
+
+  return {
+    row: 8 - Number(match[2]),
+    col: match[1].toLowerCase().charCodeAt(0) - 97,
+  }
+}
+
+// Older games stored only the algebraic from/to squares. Rebuild the full
+// legal path so the existing `applyMove` can replay them too.
+const resolveMovePath = (board, color, move) => {
+  if (
+    Array.isArray(move?.path) &&
+    move.path.length >= 2 &&
+    typeof move.path[0]?.row === 'number'
+  ) {
+    return move.path
+  }
+
+  const from = parseSquare(move?.from)
+  const to = parseSquare(move?.to)
+
+  if (!from || !to) return null
+
+  const legal = getLegalMoves(board, color).find(
+    (candidate) =>
+      candidate.from.row === from.row &&
+      candidate.from.col === from.col &&
+      candidate.to.row === to.row &&
+      candidate.to.col === to.col,
+  )
+
+  return legal?.path ?? [from, to]
+}
+
+// Replay must never stop because old/seeded games were recorded with less
+// strict rules. Apply the recorded squares directly and infer a jumped piece
+// from the diagonal when the server did not store the captured squares.
+const applyReplayMove = (board, color, path, captured = []) => {
+  if (!Array.isArray(path) || path.length < 2) return null
+
+  const next = board.map((row) => [...row])
+  const piece = next[path[0].row]?.[path[0].col]
+
+  if (!piece) return null
+
+  let from = path[0]
+
+  for (let index = 1; index < path.length; index += 1) {
+    const to = path[index]
+    const explicit = Array.isArray(captured) ? captured[index - 1] : null
+
+    if (explicit) {
+      next[explicit.row][explicit.col] = null
+    } else if (
+      Math.abs(to.row - from.row) === Math.abs(to.col - from.col) &&
+      Math.abs(to.row - from.row) >= 2
+    ) {
+      const rowStep = Math.sign(to.row - from.row)
+      const colStep = Math.sign(to.col - from.col)
+      let row = from.row + rowStep
+      let col = from.col + colStep
+
+      while (row !== to.row && col !== to.col) {
+        const target = next[row]?.[col]
+
+        if (target && target.color !== piece.color) {
+          next[row][col] = null
+          break
+        }
+
+        row += rowStep
+        col += colStep
+      }
+    }
+
+    next[from.row][from.col] = null
+    next[to.row][to.col] = piece
+    from = to
+  }
+
+  const final = path.at(-1)
+  const promotionRow = piece.color === 'white' ? 0 : 7
+
+  if (final.row === promotionRow) {
+    next[final.row][final.col] = { ...next[final.row][final.col], king: true }
+  }
+
+  return next
+}
+
 const frames = computed(() => {
   if (!game.value) return []
 
@@ -44,17 +146,19 @@ const frames = computed(() => {
   let board = generateBoard()
 
   for (const [index, move] of (game.value.moves ?? []).entries()) {
-    if (!Array.isArray(move.path) || typeof move.path[0]?.row !== 'number') {
-      break
-    }
-
     const color = colorOf(move, index)
-    const next = applyMove(board, color, move.path)
+    const path = resolveMovePath(board, color, move)
+
+    if (!path) break
+
+    const next =
+      applyMove(board, color, path) ??
+      applyReplayMove(board, color, path, move.captured)
 
     if (!next) break
 
     board = next
-    list.push({ board, move, color })
+    list.push({ board, move: { ...move, path }, color })
   }
 
   return list
@@ -180,7 +284,7 @@ onMounted(load)
               @click="step = index + 1"
             >
               {{ index + 1 }}. {{ frame.color === 'white' ? 'Brancas' : 'Pretas' }}
-              {{ frame.move.from }}–{{ frame.move.to }}
+              {{ squareName(frame.move.path[0]) }}–{{ squareName(frame.move.path.at(-1)) }}
             </li>
           </ol>
         </aside>

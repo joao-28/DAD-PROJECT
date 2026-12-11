@@ -61,6 +61,11 @@ export const useSocketStore = defineStore('socket', () => {
   }
 
   const identify = () => {
+    // While the handshake is being renegotiated there is no point in queuing
+    // an identity; the `connect` handler identifies as soon as the new
+    // authenticated connection is ready.
+    if (!socket.connected) return
+
     const next = resolveIdentity()
 
     identity.value = next
@@ -83,20 +88,25 @@ export const useSocketStore = defineStore('socket', () => {
 
     // The handshake carries the Sanctum token. The server verifies it and
     // ignores any identity the browser sends through `join`.
+    let appliedToken = null
+
     const applyAuth = () => {
-      socket.auth = apiStore.token ? { token: apiStore.token } : {}
+      appliedToken = apiStore.token ?? null
+      socket.auth = appliedToken ? { token: appliedToken } : {}
+
+      return appliedToken
     }
 
-    const hadToken = Boolean(socket.auth?.token)
-
-    applyAuth()
-
-    // The socket auto-connects before this store is initialised. If the user
-    // logged in in the meantime, force a new handshake so the server sees the
-    // token instead of keeping the original guest connection.
-    if (socket.connected && !hadToken && apiStore.token) {
-      socket.disconnect().connect()
+    // One handshake per identity change is enough. `active` is true while the
+    // first connection is still being negotiated, so a token that arrives
+    // mid-handshake also gets a fresh authenticated connection.
+    const rehandshake = () => {
+      if (socket.connected || socket.active) {
+        socket.disconnect().connect()
+      }
     }
+
+    const initialToken = applyAuth()
 
     socket.on('connect', () => {
       connected.value = true
@@ -124,15 +134,20 @@ export const useSocketStore = defineStore('socket', () => {
     // A new token means a new handshake: reconnect so Socket.IO resends
     // `socket.auth` and the server can bind the verified user.
     watch(
-      () => apiStore.token,
-      () => {
-        applyAuth()
+      () => apiStore.token ?? null,
+      (token) => {
+        if (token === appliedToken) return
 
-        if (socket.connected) {
-          socket.disconnect().connect()
-        }
+        socket.auth = token ? { token } : {}
+        appliedToken = token
+
+        rehandshake()
       },
     )
+
+    if (initialToken) {
+      rehandshake()
+    }
 
     if (socket.connected) {
       connected.value = true

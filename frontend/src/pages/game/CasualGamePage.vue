@@ -11,6 +11,8 @@ import { timeControlLabel, useGameStore } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
 import { useAuthStore } from '@/stores/auth'
 import { useAPIStore } from '@/stores/api'
+import handshakeIcon from '@/assets/handshake.svg'
+import redFlagIcon from '@/assets/red-flag-waving.svg'
 
 const route = useRoute()
 const router = useRouter()
@@ -468,9 +470,11 @@ watch(
           :disabled="game.drawOffer !== null && game.drawOffer !== undefined"
           @click="offerDraw"
         >
+          <img :src="handshakeIcon" alt="" aria-hidden="true" class="size-4" />
           Propor empate
         </Button>
         <Button size="lg" variant="outline" class="border-foreground" @click="resign">
+          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4" />
           Desistir
         </Button>
       </template>

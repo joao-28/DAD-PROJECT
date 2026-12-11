@@ -46,6 +46,7 @@ const preset = ref('blitz')
 const customMinutes = ref(10)
 const customIncrement = ref(0)
 const gameStarted = ref(false)
+const boardRef = ref(null)
 
 const selectedPreset = computed(() =>
   presets.find((item) => item.id === preset.value),
@@ -159,6 +160,12 @@ const startGame = () => {
 
 const backToSetup = () => {
   gameStarted.value = false
+}
+
+const resignGame = () => {
+  if (!window.confirm('Desistir desta partida?')) return
+
+  boardRef.value?.resign()
 }
 
 const swatchClass = (id) => {
@@ -376,6 +383,7 @@ const swatchStyle = (id) =>
       <template #board>
         <PlayerBar :name="topName" />
         <Board
+          ref="boardRef"
           :player-color="playerColor"
           :mode="mode"
           :difficulty="difficulty"
@@ -387,9 +395,20 @@ const swatchStyle = (id) =>
 
       <InfoCard title="Configuração" :rows="matchRows" />
 
-      <Button variant="outline" class="w-full" @click="backToSetup">
-        Voltar à escolha
-      </Button>
+      <div class="flex flex-wrap gap-3">
+        <Button variant="outline" class="flex-1" @click="backToSetup">
+          Voltar à escolha
+        </Button>
+        <Button
+          v-if="mode === 'bot'"
+          variant="outline"
+          class="flex-1 border-foreground"
+          :disabled="boardRef?.isGameOver"
+          @click="resignGame"
+        >
+          Desistir
+        </Button>
+      </div>
     </MatchLayout>
   </div>
 </template>
