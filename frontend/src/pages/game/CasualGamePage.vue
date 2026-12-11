@@ -100,20 +100,14 @@ const details = computed(() => {
     : `${base} · Sem entrada · ${ratingNote}`
 })
 
-const privateLink = computed(() => {
-  if (!game.value?.joinCode || typeof window === 'undefined') return ''
-
-  return `${window.location.origin}/play?code=${game.value.joinCode}`
-})
-
-const copyInvite = async () => {
-  if (!privateLink.value) return
+const copyCode = async () => {
+  if (!game.value?.joinCode) return
 
   try {
-    await navigator.clipboard.writeText(privateLink.value)
-    toast.success('Link da mesa copiado.')
+    await navigator.clipboard.writeText(game.value.joinCode)
+    toast.success('Código da mesa copiado.')
   } catch {
-    toast.error('Não foi possível copiar o link.')
+    toast.error('Não foi possível copiar o código.')
   }
 }
 
@@ -390,7 +384,7 @@ watch(
       <div
         v-if="game.status === 'waiting'"
         role="status"
-        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
+        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-center text-sm font-semibold text-[#2F4A22]"
       >
         {{ statusMessage }}
         <template v-if="!isRanked">
@@ -399,11 +393,8 @@ watch(
               Código da mesa:
               <strong class="tracking-widest">{{ game.joinCode }}</strong>
             </span>
-            <span class="mt-1 block break-all text-xs font-normal">
-              {{ privateLink }}
-            </span>
-            <Button size="sm" variant="outline" class="mt-2 border-foreground" @click="copyInvite">
-              Copiar link
+            <Button size="sm" variant="outline" class="mt-2 border-foreground" @click="copyCode">
+              Copiar código
             </Button>
           </template>
           <template v-else>

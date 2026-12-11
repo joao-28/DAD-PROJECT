@@ -49,18 +49,4 @@ return [
         'token' => env('INTERNAL_API_TOKEN'),
     ],
 
-    /*
-    |--------------------------------------------------------------------------
-    | Payment gateway (Annex A)
-    |--------------------------------------------------------------------------
-    |
-    | Leave PAYMENT_GATEWAY_URL empty to run the local simulator.
-    |
-    */
-
-    'gateway' => [
-        'url' => env('PAYMENT_GATEWAY_URL'),
-        'timeout' => env('PAYMENT_GATEWAY_TIMEOUT', 10),
-    ],
-
 ];

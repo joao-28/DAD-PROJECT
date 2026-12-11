@@ -46,11 +46,21 @@ const formatOptions = [
   { id: 'classical', label: 'Classical' },
 ]
 
+const GUEST_RATING = 1000
+
 const ratingFormatFor = (id) =>
   ['blitz', 'rapid', 'classical'].includes(id) ? id : 'rapid'
 
-const myRatingFor = (id) =>
-  authStore.currentUser?.ratings?.[ratingFormatFor(id)]?.rating ?? null
+const myRatingFor = (id) => {
+  const mine = authStore.currentUser?.ratings?.[ratingFormatFor(id)]?.rating
+
+  if (mine !== null && mine !== undefined) return mine
+
+  // Guests have no persisted Elo, so casual rating windows use a neutral
+  // provisional value. This keeps the filter and the table window meaningful
+  // for them instead of silently accepting every match.
+  return socketStore.isGuest ? GUEST_RATING : null
+}
 
 const ratingLabel = (game) => {
   if (game.ratingWindow === null || game.ratingWindow === undefined) {
@@ -201,7 +211,7 @@ onUnmounted(() => {
       </RouterLink>
     </div>
 
-    <section class="mt-8 rounded-xl border bg-card p-5">
+    <section class="mt-8 rounded-xl border bg-card p-5 text-center">
       <h2 class="text-lg font-bold">Criar mesa</h2>
 
       <div class="mt-4">
@@ -232,7 +242,7 @@ onUnmounted(() => {
       <div class="mt-5">
         <h3 class="text-sm font-semibold text-muted-foreground">Cor</h3>
 
-        <div class="mt-2 flex flex-wrap gap-3">
+        <div class="mt-2 flex flex-wrap justify-center gap-3">
           <button
             v-for="item in colorOptions"
             :key="item.id"
@@ -256,7 +266,7 @@ onUnmounted(() => {
           Rating do adversário
         </h3>
 
-        <div class="mt-2 flex flex-wrap gap-3">
+        <div class="mt-2 flex flex-wrap justify-center gap-3">
           <button
             type="button"
             class="rounded-xl border-2 px-5 py-2.5 text-sm font-semibold transition-colors"
@@ -285,7 +295,7 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <div v-if="ratingMode === 'window'" class="mt-3 flex flex-wrap gap-2">
+        <div v-if="ratingMode === 'window'" class="mt-3 flex flex-wrap justify-center gap-2">
           <button
             v-for="option in windowOptions"
             :key="option.value"
@@ -301,21 +311,28 @@ onUnmounted(() => {
             {{ option.label }}
           </button>
         </div>
+
+        <p
+          v-if="socketStore.isGuest && ratingMode === 'window'"
+          class="mt-2 text-xs text-muted-foreground"
+        >
+          Como convidado usas um rating provisório de {{ GUEST_RATING }}.
+        </p>
       </div>
 
       <div class="mt-5 rounded-xl border border-dashed p-4">
-        <label class="flex items-start gap-3">
+        <label class="flex items-start gap-3 text-left">
           <input v-model="privateTable" type="checkbox" class="mt-1 size-4" />
           <span>
             <strong class="block text-sm">Mesa privada</strong>
             <span class="text-sm text-muted-foreground">
-              Não aparece no lobby. Partilha o link ou o código com o teu adversário.
+              Não aparece no lobby. Partilha apenas o código com o teu adversário.
             </span>
           </span>
         </label>
       </div>
 
-      <div class="mt-6">
+      <div class="mt-6 text-center">
         <Button
           size="lg"
           :disabled="creating || !socketStore.isOnline"
@@ -326,13 +343,13 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section class="mt-8 rounded-xl border bg-card p-5">
+    <section class="mt-8 rounded-xl border bg-card p-5 text-center">
       <h2 class="text-lg font-bold">Entrar com código</h2>
       <p class="mt-1 text-sm text-muted-foreground">
         Recebeste um código de uma mesa privada? Introduz aqui.
       </p>
 
-      <form class="mt-3 flex flex-wrap gap-2" @submit.prevent="enterByCode()">
+      <form class="mt-3 flex flex-wrap justify-center gap-2" @submit.prevent="enterByCode()">
         <input
           v-model="joinCode"
           type="text"
@@ -347,12 +364,12 @@ onUnmounted(() => {
     </section>
 
     <section class="mt-8">
-      <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-center gap-3">
         <h2 class="text-lg font-bold">Mesas abertas</h2>
         <Button variant="outline" size="sm" @click="refresh">Atualizar</Button>
       </div>
 
-      <div class="mt-3 flex flex-wrap gap-2">
+      <div class="mt-3 flex flex-wrap justify-center gap-2">
         <select
           v-model="filterFormat"
           class="rounded-md border border-border bg-background px-3 py-1.5 text-sm"

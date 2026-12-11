@@ -24,6 +24,11 @@ class WalletTransactionResource extends JsonResource
             'reference' => $this->reference,
             'description' => $this->description,
             'metadata' => $this->metadata,
+            'user' => $this->whenLoaded('user', fn () => [
+                'id' => $this->user?->id,
+                'name' => $this->user?->name,
+                'email' => $this->user?->email,
+            ]),
             'created_at' => $this->created_at?->toIso8601String(),
         ];
     }

@@ -58,7 +58,7 @@ test('the gateway method limits are enforced', function () {
     expect($user->wallet->fresh()->balance)->toBe(0);
 });
 
-test('a withdrawal debits the coins and returns the net payout', function () {
+test('a withdrawal request stays pending until an admin approves it', function () {
     $user = User::factory()->create();
     $user->wallet()->create(['balance' => 1000]);
 
@@ -69,11 +69,79 @@ test('a withdrawal debits the coins and returns the net payout', function () {
             'value' => 10,
         ])
         ->assertCreated()
-        ->assertJsonPath('wallet.balance', 0)
+        ->assertJsonPath('wallet.balance', 1000)
         ->assertJsonPath('payout_eur', 9)
-        ->assertJsonPath('transaction.type', 'withdraw');
+        ->assertJsonPath('transaction.type', 'withdraw')
+        ->assertJsonPath('transaction.status', 'pending');
+
+    expect($user->wallet->fresh()->balance)->toBe(1000);
+
+    $transaction = WalletTransaction::query()->where('type', 'withdraw')->firstOrFail();
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin, 'sanctum')
+        ->postJson("/api/admin/withdrawals/{$transaction->id}/approve")
+        ->assertOk()
+        ->assertJsonPath('transaction.status', 'completed');
 
     expect($user->wallet->fresh()->balance)->toBe(0);
+});
+
+test('an admin can reject a pending withdrawal without moving coins', function () {
+    $user = User::factory()->create();
+    $user->wallet()->create(['balance' => 1000]);
+
+    $this->actingAs($user, 'sanctum')
+        ->postJson('/api/wallet/withdraw', [
+            'type' => 'VISA',
+            'reference' => '4111111111111111',
+            'value' => 10,
+        ])
+        ->assertCreated();
+
+    $transaction = WalletTransaction::query()->where('type', 'withdraw')->firstOrFail();
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin, 'sanctum')
+        ->postJson("/api/admin/withdrawals/{$transaction->id}/reject", [
+            'reason' => 'Dados incompletos',
+        ])
+        ->assertOk()
+        ->assertJsonPath('transaction.status', 'rejected');
+
+    expect($user->wallet->fresh()->balance)->toBe(1000);
+});
+
+test('a pending withdrawal reserves the available balance', function () {
+    $user = User::factory()->create();
+    $user->wallet()->create(['balance' => 1000]);
+
+    $this->actingAs($user, 'sanctum')
+        ->postJson('/api/wallet/withdraw', [
+            'type' => 'VISA',
+            'reference' => '4111111111111111',
+            'value' => 10,
+        ])
+        ->assertCreated();
+
+    $this->actingAs($user, 'sanctum')
+        ->postJson('/api/wallet/withdraw', [
+            'type' => 'VISA',
+            'reference' => '4111111111111111',
+            'value' => 10,
+        ])
+        ->assertUnprocessable();
+
+    expect($user->wallet->fresh()->balance)->toBe(1000);
+});
+
+test('only administrators can review withdrawals', function () {
+    $user = User::factory()->create();
+    $user->wallet()->create(['balance' => 1000]);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/admin/withdrawals')
+        ->assertForbidden();
 });
 
 test('a withdrawal is rejected without enough balance', function () {

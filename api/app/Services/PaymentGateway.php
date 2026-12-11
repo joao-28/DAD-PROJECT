@@ -2,17 +2,15 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
- * Thin client for the external payment gateway described in Annex A.
+ * Local payment simulator used by the internal wallet.
  *
- * When PAYMENT_GATEWAY_URL is not configured the gateway is simulated
- * locally: references with the documented failure prefixes are rejected and
- * every other reference succeeds. This keeps the platform fully usable in the
- * lab and in the cluster while the real gateway endpoint is unavailable.
+ * The platform never talks to an external payment provider: deposits are
+ * simulated locally so the ledger can be exercised end to end. References with
+ * the documented failure prefixes are rejected, while every other reference
+ * succeeds and receives a local external id.
  */
 class PaymentGateway
 {
@@ -52,53 +50,10 @@ class PaymentGateway
             ];
         }
 
-        $url = config('services.gateway.url');
-
-        if (is_string($url) && $url !== '') {
-            return $this->callGateway($url, $operation, $type, $reference, $value);
-        }
-
         return [
             'success' => true,
             'external_id' => (string) Str::uuid(),
             'message' => null,
-        ];
-    }
-
-    /**
-     * @return array{success: bool, external_id: string|null, message: string|null}
-     */
-    private function callGateway(string $url, string $operation, string $type, string $reference, int $value): array
-    {
-        try {
-            $response = Http::timeout((int) config('services.gateway.timeout', 10))
-                ->acceptJson()
-                ->post($url, [
-                    'operation' => $operation,
-                    'type' => $type,
-                    'reference' => $reference,
-                    'value' => $value,
-                ]);
-        } catch (Throwable) {
-            return [
-                'success' => false,
-                'external_id' => null,
-                'message' => 'The payment gateway is unavailable.',
-            ];
-        }
-
-        if ($response->successful()) {
-            return [
-                'success' => true,
-                'external_id' => (string) ($response->json('id') ?? Str::uuid()),
-                'message' => null,
-            ];
-        }
-
-        return [
-            'success' => false,
-            'external_id' => null,
-            'message' => (string) ($response->json('message') ?? 'The payment gateway rejected the transaction.'),
         ];
     }
 

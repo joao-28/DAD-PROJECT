@@ -6,13 +6,13 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Shared payload validation for the external payment gateway (Annex A).
+ * Shared payload validation for the internal payment simulator (Annex A).
  *
- * The gateway simulates failures for references that the platform cannot
- * pre-validate by design (MBWAY numbers starting with 90, PayPal emails
- * starting with xx, IBANs starting with XX, MB entities starting with 9 and
- * Visa numbers starting with 40). Those references must pass validation here
- * so the platform can exercise the gateway error handling.
+ * The simulator rejects references that the platform cannot pre-validate by
+ * design (MBWAY numbers starting with 90, PayPal emails starting with xx,
+ * IBANs starting with XX, MB entities starting with 9 and Visa numbers starting
+ * with 40). Those references must pass validation here so the platform can
+ * exercise the simulator error handling.
  */
 abstract class GatewayTransactionRequest extends FormRequest
 {

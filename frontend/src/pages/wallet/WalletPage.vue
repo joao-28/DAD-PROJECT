@@ -12,9 +12,11 @@ const authStore = useAuthStore()
 const wallet = ref(null)
 const transactions = ref([])
 const settings = ref(null)
+const adminWithdrawals = ref([])
 const loading = ref(false)
 const error = ref(null)
 const saving = ref(false)
+const reviewingId = ref(null)
 
 const depositForm = reactive({ type: 'MBWAY', reference: '', value: 5 })
 const withdrawForm = reactive({ type: 'MBWAY', reference: '', value: 5 })
@@ -34,6 +36,7 @@ const currency = computed(() => settings.value?.currency_name ?? 'Dama')
 
 const balance = computed(() => wallet.value?.balance ?? 0)
 const balanceInEur = computed(() => (balance.value / rate.value).toFixed(2))
+const isAdmin = computed(() => authStore.currentUser?.role === 'admin')
 
 const limitFor = (type) => types.find((item) => item.id === type)?.limit ?? 10
 
@@ -58,6 +61,29 @@ const errorMessage = (exception, fallback) => {
   return first ?? exception?.response?.data?.message ?? fallback
 }
 
+const syncHeaderWallet = () => {
+  if (authStore.currentUser && wallet.value) {
+    authStore.currentUser.wallet = wallet.value
+  }
+}
+
+const loadAdmin = async () => {
+  if (!isAdmin.value) {
+    adminWithdrawals.value = []
+    return
+  }
+
+  try {
+    const response = await axios.get(`${apiBaseURL}/admin/withdrawals`, {
+      params: { status: 'pending' },
+    })
+
+    adminWithdrawals.value = response.data.data ?? []
+  } catch {
+    adminWithdrawals.value = []
+  }
+}
+
 const load = async () => {
   if (!authStore.isLoggedIn) return
 
@@ -74,10 +100,30 @@ const load = async () => {
     wallet.value = walletResponse.data.data ?? walletResponse.data
     settings.value = settingsResponse.data.data ?? settingsResponse.data
     transactions.value = transactionsResponse.data.data ?? []
+    syncHeaderWallet()
+    await loadAdmin()
   } catch {
     error.value = 'Não foi possível carregar a carteira.'
   } finally {
     loading.value = false
+  }
+}
+
+const reviewWithdrawal = async (transaction, action) => {
+  if (reviewingId.value !== null) return
+
+  reviewingId.value = transaction.id
+
+  try {
+    const payload = action === 'reject' ? { reason: 'Rejeitado pelo administrador' } : {}
+
+    await axios.post(`${apiBaseURL}/admin/withdrawals/${transaction.id}/${action}`, payload)
+    toast.success(action === 'approve' ? 'Levantamento aprovado.' : 'Levantamento rejeitado.')
+    await load()
+  } catch (exception) {
+    toast.error(errorMessage(exception, 'Não foi possível atualizar o pedido.'))
+  } finally {
+    reviewingId.value = null
   }
 }
 
@@ -87,12 +133,14 @@ const submitDeposit = async () => {
   saving.value = true
 
   try {
-    await axios.post(`${apiBaseURL}/wallet/deposit`, {
+    const response = await axios.post(`${apiBaseURL}/wallet/deposit`, {
       type: depositForm.type,
       reference: depositForm.reference,
       value: Number(depositForm.value),
     })
 
+    wallet.value = response.data.wallet ?? wallet.value
+    syncHeaderWallet()
     toast.success('Depósito simulado com sucesso.')
     depositForm.reference = ''
     await load()
@@ -109,13 +157,15 @@ const submitWithdraw = async () => {
   saving.value = true
 
   try {
-    await axios.post(`${apiBaseURL}/wallet/withdraw`, {
+    const response = await axios.post(`${apiBaseURL}/wallet/withdraw`, {
       type: withdrawForm.type,
       reference: withdrawForm.reference,
       value: Number(withdrawForm.value),
     })
 
-    toast.success('Pedido de levantamento simulado registado.')
+    wallet.value = response.data.wallet ?? wallet.value
+    syncHeaderWallet()
+    toast.success('Pedido de levantamento registado. Aguarda aprovação.')
     withdrawForm.reference = ''
     await load()
   } catch (exception) {
@@ -135,6 +185,17 @@ const formatDate = (value) => {
 }
 
 const typeLabel = (value) => types.find((item) => item.id === value)?.label ?? value ?? '—'
+
+const statusLabel = (status) => {
+  const labels = {
+    pending: 'Pendente',
+    completed: 'Concluída',
+    rejected: 'Rejeitada',
+    failed: 'Falhada',
+  }
+
+  return labels[status] ?? status
+}
 
 const transactionLabel = (transaction) => {
   const labels = {
@@ -258,7 +319,8 @@ onMounted(load)
           <h2 class="text-lg font-bold">Levantar</h2>
           <p class="mt-1 text-sm text-muted-foreground">
             Pedido manual: debita {{ coinsForWithdraw }} {{ currency }} e paga
-            {{ payoutForWithdraw }} €. Mínimo {{ minWithdrawCoins }} {{ currency }}.
+            {{ payoutForWithdraw }} € após aprovação de um administrador. Mínimo
+            {{ minWithdrawCoins }} {{ currency }}.
           </p>
 
           <form class="mt-4 grid gap-3" @submit.prevent="submitWithdraw">
@@ -304,6 +366,64 @@ onMounted(load)
         </section>
       </div>
 
+      <section v-if="isAdmin" class="mt-6 rounded-xl border bg-card p-5">
+        <h2 class="text-lg font-bold">Levantamentos pendentes</h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Aprova ou rejeita os pedidos manuais. O saldo só é debitado quando o
+          pedido é aprovado.
+        </p>
+
+        <p
+          v-if="adminWithdrawals.length === 0"
+          class="mt-3 rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground"
+        >
+          Não há pedidos de levantamento pendentes.
+        </p>
+
+        <ul v-else class="mt-3 divide-y">
+          <li
+            v-for="item in adminWithdrawals"
+            :key="item.id"
+            class="flex flex-wrap items-center justify-between gap-3 py-3"
+          >
+            <div class="min-w-0">
+              <p class="font-semibold">
+                {{ item.user?.name ?? 'Jogador' }}
+                <span class="text-sm font-normal text-muted-foreground">
+                  {{ item.user?.email }}
+                </span>
+              </p>
+              <p class="text-sm text-muted-foreground">
+                {{ item.amount }} {{ currency }} · {{ typeLabel(item.gateway) }} ·
+                {{ item.reference }}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                {{ formatDate(item.created_at) }}
+              </p>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                :disabled="reviewingId === item.id"
+                @click="reviewWithdrawal(item, 'approve')"
+              >
+                Aprovar
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                class="border-red-300 text-red-700"
+                :disabled="reviewingId === item.id"
+                @click="reviewWithdrawal(item, 'reject')"
+              >
+                Rejeitar
+              </Button>
+            </div>
+          </li>
+        </ul>
+      </section>
+
       <section class="mt-6 rounded-xl border bg-card p-5">
         <h2 class="text-lg font-bold">Transações</h2>
 
@@ -337,7 +457,7 @@ onMounted(load)
                   {{ transaction.direction === 'credit' ? '+' : '−' }}{{ transaction.amount }}
                 </td>
                 <td class="py-2 pr-3 tabular-nums">{{ transaction.balance_after }}</td>
-                <td class="py-2 capitalize">{{ transaction.status }}</td>
+                <td class="py-2">{{ statusLabel(transaction.status) }}</td>
               </tr>
             </tbody>
           </table>

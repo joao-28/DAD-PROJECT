@@ -178,6 +178,15 @@ const logout = () => {
       </nav>
 
       <div class="order-2 flex items-center gap-3 text-sm sm:order-3">
+        <span
+          v-if="authStore.isLoggedIn"
+          class="inline-flex items-center gap-2 rounded-md border border-white/25 bg-[#3F6630] px-3 py-2 font-semibold text-white"
+          title="Saldo da carteira"
+        >
+          Saldo
+          <b class="tabular-nums">{{ authStore.currentUser?.wallet?.balance ?? 0 }} Ð</b>
+        </span>
+
         <details v-if="authStore.isLoggedIn" ref="accountMenu" class="relative" @toggle="onAccountToggle">
           <summary
             class="flex cursor-pointer list-none items-center gap-2 rounded-md border border-white/30 bg-[#3F6630] px-3 py-2 font-semibold text-white transition-colors hover:bg-[#355427] [&::-webkit-details-marker]:hidden"

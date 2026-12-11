@@ -1,5 +1,5 @@
 <script setup>
-import { computed, inject, reactive, ref, watch } from 'vue'
+import { computed, inject, onUnmounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import axios from 'axios'
 import { toast } from 'vue-sonner'
@@ -13,6 +13,7 @@ const form = reactive({ name: '', email: '' })
 const saving = ref(false)
 const uploading = ref(false)
 const fileInput = ref(null)
+const previewUrl = ref(null)
 
 const formats = [
   { id: 'blitz', label: 'Blitz' },
@@ -32,6 +33,8 @@ const initials = computed(() =>
     .join(''),
 )
 
+const displayPhoto = computed(() => previewUrl.value ?? user.value?.photo_url ?? null)
+
 const sync = () => {
   form.name = user.value?.name ?? ''
   form.email = user.value?.email ?? ''
@@ -39,11 +42,14 @@ const sync = () => {
 
 watch(user, sync, { immediate: true })
 
-const uploadPhoto = async (event) => {
-  const file = event.target.files?.[0] ?? null
+const clearPreview = () => {
+  if (previewUrl.value !== null) {
+    URL.revokeObjectURL(previewUrl.value)
+    previewUrl.value = null
+  }
+}
 
-  if (!file) return
-
+const uploadPhoto = async (file) => {
   uploading.value = true
 
   try {
@@ -58,8 +64,11 @@ const uploadPhoto = async (event) => {
     })
 
     authStore.currentUser = response.data.data ?? response.data
+    clearPreview()
     toast.success('Fotografia atualizada')
   } catch (exception) {
+    clearPreview()
+
     const errors = exception?.response?.data?.errors
     const first = errors ? Object.values(errors).flat()[0] : null
 
@@ -72,6 +81,18 @@ const uploadPhoto = async (event) => {
     }
   }
 }
+
+const onFileChange = (event) => {
+  const file = event.target.files?.[0] ?? null
+
+  if (!file) return
+
+  clearPreview()
+  previewUrl.value = URL.createObjectURL(file)
+  uploadPhoto(file)
+}
+
+onUnmounted(clearPreview)
 
 const save = async () => {
   saving.value = true
@@ -109,10 +130,11 @@ const save = async () => {
     <template v-else>
       <section class="mt-6 flex flex-wrap items-center gap-5 rounded-xl border bg-card p-5">
         <img
-          v-if="user?.photo_url"
-          :src="user.photo_url"
+          v-if="displayPhoto"
+          :src="displayPhoto"
           :alt="`Fotografia de ${user.name}`"
           class="h-20 w-20 rounded-full border-2 border-[#B9CFA6] object-cover"
+          :class="previewUrl ? 'ring-4 ring-primary/30' : ''"
         />
         <span
           v-else
@@ -130,21 +152,27 @@ const save = async () => {
           </p>
 
           <input
+            id="profile-photo"
             ref="fileInput"
             type="file"
             accept="image/png,image/jpeg,image/gif,image/webp"
             class="sr-only"
-            @change="uploadPhoto"
+            :disabled="uploading"
+            @change="onFileChange"
           />
           <Button
-            type="button"
+            as-child
             variant="outline"
             class="mt-3 border-foreground"
-            :disabled="uploading"
-            @click="fileInput?.click()"
+            :class="uploading ? 'pointer-events-none opacity-60' : ''"
           >
-            {{ uploading ? 'A carregar…' : 'Escolher imagem' }}
+            <label for="profile-photo" class="cursor-pointer">
+              {{ uploading ? 'A carregar…' : 'Escolher imagem' }}
+            </label>
           </Button>
+          <p v-if="previewUrl" class="mt-2 text-xs font-semibold text-primary">
+            Pré-visualização — a carregar a nova fotografia…
+          </p>
         </div>
       </section>
 

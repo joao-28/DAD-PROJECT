@@ -98,8 +98,8 @@ host as the ingress rule in `APP_URL`.
 service: the Node server sends it in the `X-Internal-Token` header when it
 reports a finished game to `POST /api/internal/games/{id}/finish`. Use any long
 random string (for example `-join ((1..64) | % { '{0:x}' -f (Get-Random -Maximum 16) })`
-in PowerShell) and keep it identical on both deployments. `PAYMENT_GATEWAY_URL`
-can stay empty to use the local payment simulator.
+in PowerShell) and keep it identical on both deployments. The wallet is fully
+internal: there is no external payment gateway to configure.
 
 Alternatively create it directly:
 

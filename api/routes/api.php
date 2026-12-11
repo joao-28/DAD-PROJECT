@@ -56,6 +56,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('wallet/deposit', [WalletController::class, 'deposit']);
     Route::post('wallet/withdraw', [WalletController::class, 'withdraw']);
 
+    Route::get('admin/withdrawals', [WalletController::class, 'pendingWithdrawals']);
+    Route::post('admin/withdrawals/{transaction}/approve', [WalletController::class, 'approveWithdrawal']);
+    Route::post('admin/withdrawals/{transaction}/reject', [WalletController::class, 'rejectWithdrawal']);
+
     Route::match(['put', 'patch'], 'settings', [PlatformSettingController::class, 'update']);
 
     Route::post('tournaments', [TournamentController::class, 'store']);

@@ -36,6 +36,10 @@ const RANKED_WINDOW_MAX = 800
 
 const JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
+// Guests have no persisted Elo. A neutral provisional value still lets casual
+// rating windows apply to them, both when creating and when joining a table.
+export const GUEST_RATING = 1000
+
 export const normalizeTimeControl = (value) => {
     return Object.hasOwn(TIME_CONTROLS, value) ? value : "rapid"
 }
@@ -56,7 +60,11 @@ export const ratingForUser = (user, timeControl) => {
     const value = user?.ratings?.[ratingFormatFor(timeControl)]?.rating
     const rating = Number(value)
 
-    return Number.isFinite(rating) ? rating : null
+    if (Number.isFinite(rating)) {
+        return rating
+    }
+
+    return user?.guest ? GUEST_RATING : null
 }
 
 const isProvisionalUser = (user, timeControl) => {
@@ -337,8 +345,8 @@ export const joinGame = (gameID, user) => {
         return { error: "game_not_joinable" }
     }
 
-    // A casual table can restrict who joins by rating. Guests have no rating,
-    // so they are only blocked when they would otherwise have one.
+    // A casual table can restrict who joins by rating. Guests use the neutral
+    // provisional rating from ratingForUser, so the window applies to them too.
     if (!game.rated && game.ratingWindow !== null && game.ratingWindow !== undefined) {
         const myRating = ratingForUser(user, game.timeControl)
         const creatorRating = game.creatorRating

@@ -175,3 +175,42 @@ test("a casual table with a rating window rejects an opponent far outside it", (
 
     assert.equal(near.joined, true)
 })
+
+test("guests use a neutral provisional rating for casual windows", () => {
+    const guestHost = { id: "guest-host", name: "Convidado-Host", guest: true }
+    const game = createGame({
+        user: guestHost,
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        ratingWindow: 100,
+    })
+
+    assert.equal(game.creatorRating, 1000)
+
+    const far = joinGame(game.id, ratedPlayer(801, "Longe", "rapid", 1400))
+
+    assert.equal(far.error, "outside_rating_window")
+
+    const near = joinGame(game.id, ratedPlayer(802, "Perto", "rapid", 1050))
+
+    assert.equal(near.joined, true)
+})
+
+test("a guest cannot join a casual table far outside its rating window", () => {
+    const game = createGame({
+        user: ratedPlayer(810, "Host", "rapid", 1500),
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        ratingWindow: 100,
+    })
+
+    const result = joinGame(game.id, {
+        id: "guest-near",
+        name: "Convidado",
+        guest: true,
+    })
+
+    assert.equal(result.error, "outside_rating_window")
+})
