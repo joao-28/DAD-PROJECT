@@ -5,6 +5,7 @@ import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
+import redFlagIcon from '@/assets/red-flag-waving.svg'
 
 const modes = [
   {
@@ -406,6 +407,7 @@ const swatchStyle = (id) =>
           :disabled="boardRef?.isGameOver"
           @click="resignGame"
         >
+          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4" />
           Desistir
         </Button>
       </div>
