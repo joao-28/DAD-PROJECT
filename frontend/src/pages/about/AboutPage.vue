@@ -2,8 +2,10 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ref, onMounted, inject } from 'vue'
+import { useSocketStore } from '@/stores/socket'
 
 const socket = inject('socket')
+const socketStore = useSocketStore()
 const apiBaseURL = inject('apiBaseURL')
 const api = ref({})
 const apiErrorMessage = ref('')
@@ -107,15 +109,15 @@ onMounted(async () => {
             <span class="text-sm font-medium text-muted-foreground">Connection Status</span>
             <span :class="[
             'inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium',
-            socket.connected
+            socketStore.connected
                 ? 'bg-green-100 text-green-800'
                 : 'bg-red-100 text-red-800'
             ]">
             <span :class="[
                 'w-2 h-2 rounded-full',
-                socket.connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'
+                socketStore.connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'
             ]"></span>
-            {{ socket.connected ? 'Connected' : 'Disconnected' }}
+            {{ socketStore.connected ? 'Connected' : 'Disconnected' }}
             </span>
         </div>
 

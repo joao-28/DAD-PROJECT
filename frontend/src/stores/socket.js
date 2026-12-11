@@ -117,6 +117,20 @@ export const useSocketStore = defineStore('socket', () => {
       connected.value = false
     })
 
+    // A token the API no longer accepts (expired, revoked or a reseeded
+    // database) would make Socket.IO retry the same rejected handshake
+    // forever. Drop it and continue as a guest instead of staying stuck.
+    socket.on('connect_error', (error) => {
+      if (error?.message !== 'unauthorized') return
+
+      appliedToken = null
+      socket.auth = {}
+      apiStore.clearSession()
+      authStore.currentUser = undefined
+
+      console.warn('[Socket] Token rejeitado pelo servidor; a continuar como convidado.')
+    })
+
     socket.on('games', (games) => {
       lobby.value = Array.isArray(games) ? games : []
     })
