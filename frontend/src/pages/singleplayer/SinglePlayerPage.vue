@@ -14,7 +14,7 @@ const startGame = () => {
 </script>
 
 <template>
-  <div class="max-w-2xl mx-auto px-4 py-8">
+  <div class="max-w-5xl mx-auto px-4 py-8">
     <section v-if="!gameStarted" class="text-center">
       <h1 class="text-3xl font-bold">Singleplayer</h1>
 
