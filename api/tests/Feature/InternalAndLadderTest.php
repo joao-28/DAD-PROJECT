@@ -20,11 +20,36 @@ test('the internal endpoint rejects requests without the shared secret', functio
         ->assertUnauthorized();
 });
 
-test('the internal endpoint settles a rated game exactly once', function () {
+test('the internal endpoint creates an unrated casual game for the WebSocket service', function () {
     config(['services.internal.token' => 'secret-token']);
 
-    $white = User::factory()->create(['rating' => 1300, 'rating_deviation' => 350]);
-    $black = User::factory()->create(['rating' => 1300, 'rating_deviation' => 350]);
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+
+    $this->postJson('/api/internal/games', [
+        'white_player_id' => $white->id,
+        'black_player_id' => $black->id,
+        'time_control' => 'rapid',
+    ])->assertUnauthorized();
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson('/api/internal/games', [
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'time_control' => 'rapid',
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.status', 'pending')
+        ->assertJsonPath('data.is_rated', false)
+        ->assertJsonPath('data.white_player.id', $white->id)
+        ->assertJsonPath('data.black_player.id', $black->id);
+});
+
+test('the internal endpoint settles a rated game exactly once without moving money', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create(['rating' => 1000, 'rating_deviation' => 350]);
+    $black = User::factory()->create(['rating' => 1000, 'rating_deviation' => 350]);
 
     $white->wallet()->create(['balance' => 500]);
     $black->wallet()->create(['balance' => 500]);
@@ -49,18 +74,22 @@ test('the internal endpoint settles a rated game exactly once', function () {
         ->assertJsonPath('data.result', 'white')
         ->assertJsonPath('data.winner.id', $white->id);
 
-    expect($white->wallet->fresh()->balance)->toBe(600)
-        ->and($black->wallet->fresh()->balance)->toBe(400)
-        ->and($white->fresh()->rating)->toBeGreaterThan(1300)
-        ->and($black->fresh()->rating)->toBeLessThan(1300)
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500)
+        ->and($white->fresh()->rating)->toBe(1020)
+        ->and($black->fresh()->rating)->toBe(980)
+        ->and($white->fresh()->rating_blitz)->toBe(1020)
+        ->and($black->fresh()->rating_blitz)->toBe(980)
+        ->and($white->fresh()->rating_rapid)->toBe(1000)
+        ->and($white->fresh()->rating_classical)->toBe(1000)
         ->and(RatingHistory::query()->count())->toBe(2);
 
     $this->withHeader('X-Internal-Token', 'secret-token')
         ->postJson("/api/internal/games/{$game['data']['id']}/finish", ['result' => 'white'])
         ->assertOk();
 
-    expect($white->wallet->fresh()->balance)->toBe(600)
-        ->and($black->wallet->fresh()->balance)->toBe(400)
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500)
         ->and(RatingHistory::query()->count())->toBe(2);
 });
 
@@ -74,6 +103,23 @@ test('the ladder returns players ordered by rating with positions', function () 
         ->assertJsonPath('data.0.position', 1)
         ->assertJsonPath('data.1.user.id', $low->id)
         ->assertJsonPath('data.1.position', 2);
+});
+
+test('the ladder can be filtered by rating format', function () {
+    $blitz = User::factory()->create(['rating_blitz' => 1500, 'rating_rapid' => 1200]);
+    $rapid = User::factory()->create(['rating_blitz' => 1200, 'rating_rapid' => 1600]);
+
+    $this->getJson('/api/ladder?format=blitz')
+        ->assertOk()
+        ->assertJsonPath('data.0.user.id', $blitz->id)
+        ->assertJsonPath('data.0.format', 'blitz')
+        ->assertJsonPath('data.0.rating', 1500);
+
+    $this->getJson('/api/ladder?format=rapid')
+        ->assertOk()
+        ->assertJsonPath('data.0.user.id', $rapid->id)
+        ->assertJsonPath('data.0.format', 'rapid')
+        ->assertJsonPath('data.0.rating', 1600);
 });
 
 test('rating history is public by user id and private by default', function () {
@@ -105,7 +151,7 @@ test('platform settings are public but only admins can change them', function ()
             'eur_to_coins_rate' => 50,
             'payment_fee_percent' => 5,
             'tournament_rake_percent' => 10,
-            'ranked_entry_fee' => 50,
+            'ranked_entry_fee' => 0,
             'min_withdraw_coins' => 200,
         ])
         ->assertForbidden();
@@ -118,7 +164,7 @@ test('platform settings are public but only admins can change them', function ()
             'eur_to_coins_rate' => 50,
             'payment_fee_percent' => 5,
             'tournament_rake_percent' => 10,
-            'ranked_entry_fee' => 50,
+            'ranked_entry_fee' => 0,
             'min_withdraw_coins' => 200,
         ])
         ->assertOk()

@@ -40,28 +40,28 @@ onMounted(async () => {
 </script>
 
 <template>
-<div class="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 py-12 px-4 sm:px-6 lg:px-8">
+<div class="min-h-screen bg-background py-12 px-4 sm:px-6 lg:px-8">
     <div class="max-w-4xl mx-auto space-y-8">
 
     <div class="text-center space-y-2">
-        <h1 class="text-4xl font-bold text-slate-900 tracking-tight">
+        <h1 class="text-4xl font-bold text-foreground tracking-tight">
         Checkers Game
         </h1>
-        <p class="text-lg text-slate-600">
+        <p class="text-lg text-muted-foreground">
         Distributed Application Development - 2026/27
         </p>
     </div>
 
-    <div class="bg-white rounded-lg shadow-sm border border-slate-200 p-6">
-        <p class="text-slate-700 leading-relaxed">
+    <div class="bg-card rounded-lg shadow-sm border border-border p-6">
+        <p class="text-foreground/80 leading-relaxed">
         Online multiplayer checkers platform built with a
         <span class="font-semibold text-red-600">Laravel</span> REST API,
-        a <span class="font-semibold text-blue-600">Socket.IO</span> WebSocket server
+        a <span class="font-semibold text-[#4F7A35]">Socket.IO</span> WebSocket server
         and a <span class="font-semibold text-emerald-600">VueJS</span> single-page application.
         </p>
     </div>
 
-    <section class="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
+    <section class="bg-card rounded-lg shadow-sm border border-border overflow-hidden">
         <div class="bg-gradient-to-r from-emerald-500 to-emerald-600 px-6 py-4">
         <h3 class="text-xl font-semibold text-white flex items-center gap-2">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -71,18 +71,18 @@ onMounted(async () => {
         </h3>
         </div>
         <div class="p-6 space-y-4">
-        <div v-if="apiErrorMessage" class="flex items-center justify-between py-3 border-b border-slate-100">
+        <div v-if="apiErrorMessage" class="flex items-center justify-between py-3 border-b border-border">
             <span class="text-sm font-medium text-red-600">{{ apiErrorMessage }}</span>
         </div>
 
-        <div class="flex items-center justify-between py-3 border-b border-slate-100">
-            <span class="text-sm font-medium text-slate-600">API Name</span>
-            <span class="text-base font-semibold text-slate-900 bg-slate-100 px-3 py-1 rounded-md">
+        <div class="flex items-center justify-between py-3 border-b border-border">
+            <span class="text-sm font-medium text-muted-foreground">API Name</span>
+            <span class="text-base font-semibold text-foreground bg-muted px-3 py-1 rounded-md">
             {{ api.name }}
             </span>
         </div>
         <div class="flex items-center justify-between py-3">
-            <span class="text-sm font-medium text-slate-600">API Version</span>
+            <span class="text-sm font-medium text-muted-foreground">API Version</span>
             <span
             class="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-emerald-100 text-emerald-800">
             v{{ api.version }}
@@ -91,8 +91,8 @@ onMounted(async () => {
         </div>
     </section>
 
-    <section class="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-        <div class="bg-gradient-to-r from-blue-500 to-blue-600 px-6 py-4">
+    <section class="bg-card rounded-lg shadow-sm border border-border overflow-hidden">
+        <div class="bg-gradient-to-r from-[#6E9B4E] to-[#4F7A35] px-6 py-4">
         <h3 class="text-xl font-semibold text-white flex items-center gap-2">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -103,8 +103,8 @@ onMounted(async () => {
         </div>
         <div class="p-6 space-y-6">
 
-        <div class="flex items-center justify-between py-3 border-b border-slate-100">
-            <span class="text-sm font-medium text-slate-600">Connection Status</span>
+        <div class="flex items-center justify-between py-3 border-b border-border">
+            <span class="text-sm font-medium text-muted-foreground">Connection Status</span>
             <span :class="[
             'inline-flex items-center gap-2 px-3 py-1 rounded-full text-sm font-medium',
             socket.connected
@@ -121,7 +121,7 @@ onMounted(async () => {
 
         <div class="space-y-4">
             <div>
-            <label for="message" class="block text-sm font-medium text-slate-700 mb-2">
+            <label for="message" class="block text-sm font-medium text-foreground/80 mb-2">
                 Send Message
             </label>
             <div class="flex gap-3">
@@ -132,9 +132,9 @@ onMounted(async () => {
             </div>
             </div>
 
-            <div v-if="received" class="bg-slate-50 border border-slate-200 rounded-lg p-4">
-            <p class="text-xs font-medium text-slate-500 mb-1">Received Message:</p>
-            <p class="text-slate-900 font-medium">{{ received }}</p>
+            <div v-if="received" class="bg-muted border border-border rounded-lg p-4">
+            <p class="text-xs font-medium text-muted-foreground mb-1">Received Message:</p>
+            <p class="text-foreground font-medium">{{ received }}</p>
             </div>
         </div>
         </div>

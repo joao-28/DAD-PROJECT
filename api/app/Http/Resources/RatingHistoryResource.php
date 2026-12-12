@@ -15,6 +15,7 @@ class RatingHistoryResource extends JsonResource
         return [
             'id' => $this->id,
             'game_id' => $this->game_id,
+            'format' => $this->format,
             'rating_before' => (int) $this->rating_before,
             'rating_after' => (int) $this->rating_after,
             'rating_delta' => (int) $this->rating_after - (int) $this->rating_before,

@@ -47,24 +47,24 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --background: #F3F8ED;
+  --foreground: #1F2A1B;
+  --card: #FFFFFF;
+  --card-foreground: #1F2A1B;
+  --popover: #FFFFFF;
+  --popover-foreground: #1F2A1B;
+  --primary: #4F7A35;
+  --primary-foreground: #F8FCF4;
+  --secondary: #E6F0DC;
+  --secondary-foreground: #26351F;
+  --muted: #EDF4E5;
+  --muted-foreground: #5F6F55;
+  --accent: #DFEDD2;
+  --accent-foreground: #26351F;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: #D6E4C7;
+  --input: #D6E4C7;
+  --ring: #7FA85C;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -81,24 +81,24 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #141B11;
+  --foreground: #EDF4E5;
+  --card: #1D2718;
+  --card-foreground: #EDF4E5;
+  --popover: #1D2718;
+  --popover-foreground: #EDF4E5;
+  --primary: #9BCB72;
+  --primary-foreground: #1A2415;
+  --secondary: #2A3823;
+  --secondary-foreground: #EDF4E5;
+  --muted: #2A3823;
+  --muted-foreground: #B7C7AA;
+  --accent: #33452A;
+  --accent-foreground: #EDF4E5;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: #38492F;
+  --input: #38492F;
+  --ring: #8FBF66;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
@@ -120,5 +120,6 @@
   }
   body {
     @apply bg-background text-foreground;
+    background-image: radial-gradient(circle at 12% 0%, rgb(127 168 92 / 12%), transparent 38%);
   }
 }

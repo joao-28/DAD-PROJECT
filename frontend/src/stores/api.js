@@ -18,6 +18,13 @@ export const useAPIStore = defineStore('api', () => {
     delete axios.defaults.headers.common['Authorization']
   }
 
+  const postRegister = async (payload) => {
+    const response = await axios.post(`${API_BASE_URL}/register`, payload)
+    token.value = response.data.token
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
+    return response.data.user
+  }
+
   const getAuthUser = () => {
     return axios.get(`${API_BASE_URL}/users/me`)
   }
@@ -25,6 +32,7 @@ export const useAPIStore = defineStore('api', () => {
   return {
     postLogin,
     postLogout,
+    postRegister,
     getAuthUser
   }
 })

@@ -7,21 +7,21 @@ use App\Models\RatingHistory;
 use App\Models\User;
 
 /**
- * Glicko-1 rating update (rating + rating deviation, constant volatility).
+ * Classic Elo update, tracked independently for each time control.
  *
- * This is the algorithm assumed by the current schema. The team still has to
- * confirm Glicko vs classic Elo and the initial values; until then this service
- * is the single place where the formula lives.
+ * Each format uses the documented K-factor: 40 for provisional players (fewer
+ * than ten rated games or rating below 1200), 32 between 1200 and 1799, and 16
+ * from 1800 onwards. A match uses a single K = max(Ka, Kb) for both players so
+ * the rating exchange stays zero-sum.
+ *
+ * The legacy users.rating column is updated as an overall Elo so older
+ * consumers keep working while the UI moves to the per-format ladders.
  */
 class RatingService
 {
-    private const Q = 0.0057564629;
-
     private const MIN_RATING = 100;
 
-    private const MIN_DEVIATION = 30;
-
-    private const MAX_DEVIATION = 350;
+    private const PROVISIONAL_GAMES = 10;
 
     public function apply(Game $game): void
     {
@@ -44,19 +44,61 @@ class RatingService
             return;
         }
 
+        $format = User::normalizeRatingFormat((string) $game->time_control);
+
         $white = $game->whitePlayer()->firstOrFail();
         $black = $game->blackPlayer()->firstOrFail();
 
-        $whiteAfter = $this->update($white, $black, $whiteScore);
-        $blackAfter = $this->update($black, $white, 1 - $whiteScore);
+        $whiteFormatBefore = $white->ratingForFormat($format);
+        $blackFormatBefore = $black->ratingForFormat($format);
+        $whiteFormatGames = $this->ratedGames($white, $format);
+        $blackFormatGames = $this->ratedGames($black, $format);
+
+        $whiteFormatAfter = $this->update(
+            $whiteFormatBefore,
+            $whiteFormatGames,
+            $blackFormatBefore,
+            $blackFormatGames,
+            $whiteScore,
+        );
+
+        $blackFormatAfter = $this->update(
+            $blackFormatBefore,
+            $blackFormatGames,
+            $whiteFormatBefore,
+            $whiteFormatGames,
+            1 - $whiteScore,
+        );
+
+        $whiteOverallBefore = (int) $white->rating;
+        $blackOverallBefore = (int) $black->rating;
+        $whiteOverallGames = $this->ratedGames($white, null);
+        $blackOverallGames = $this->ratedGames($black, null);
+
+        $whiteOverallAfter = $this->update(
+            $whiteOverallBefore,
+            $whiteOverallGames,
+            $blackOverallBefore,
+            $blackOverallGames,
+            $whiteScore,
+        );
+
+        $blackOverallAfter = $this->update(
+            $blackOverallBefore,
+            $blackOverallGames,
+            $whiteOverallBefore,
+            $whiteOverallGames,
+            1 - $whiteScore,
+        );
 
         RatingHistory::query()->create([
             'user_id' => $white->id,
             'game_id' => $game->id,
-            'rating_before' => $white->rating,
-            'rating_after' => $whiteAfter['rating'],
-            'rating_deviation_before' => $white->rating_deviation,
-            'rating_deviation_after' => $whiteAfter['deviation'],
+            'format' => $format,
+            'rating_before' => $whiteFormatBefore,
+            'rating_after' => $whiteFormatAfter,
+            'rating_deviation_before' => $white->ratingDeviationForFormat($format),
+            'rating_deviation_after' => $white->ratingDeviationForFormat($format),
             'volatility_before' => $white->rating_volatility,
             'volatility_after' => $white->rating_volatility,
         ]);
@@ -64,53 +106,61 @@ class RatingService
         RatingHistory::query()->create([
             'user_id' => $black->id,
             'game_id' => $game->id,
-            'rating_before' => $black->rating,
-            'rating_after' => $blackAfter['rating'],
-            'rating_deviation_before' => $black->rating_deviation,
-            'rating_deviation_after' => $blackAfter['deviation'],
+            'format' => $format,
+            'rating_before' => $blackFormatBefore,
+            'rating_after' => $blackFormatAfter,
+            'rating_deviation_before' => $black->ratingDeviationForFormat($format),
+            'rating_deviation_after' => $black->ratingDeviationForFormat($format),
             'volatility_before' => $black->rating_volatility,
             'volatility_after' => $black->rating_volatility,
         ]);
 
         $white->update([
-            'rating' => $whiteAfter['rating'],
-            'rating_deviation' => $whiteAfter['deviation'],
+            'rating_'.$format => $whiteFormatAfter,
+            'rating' => $whiteOverallAfter,
         ]);
 
         $black->update([
-            'rating' => $blackAfter['rating'],
-            'rating_deviation' => $blackAfter['deviation'],
+            'rating_'.$format => $blackFormatAfter,
+            'rating' => $blackOverallAfter,
         ]);
     }
 
-    /**
-     * @return array{rating: int, deviation: int}
-     */
-    private function update(User $player, User $opponent, float $score): array
-    {
-        $deviation = (float) $player->rating_deviation;
-        $g = $this->g($deviation);
-        $expected = $this->expected((int) $player->rating, (int) $opponent->rating, $g);
+    private function update(
+        int $rating,
+        int $ratedGames,
+        int $opponentRating,
+        int $opponentRatedGames,
+        float $score,
+    ): int {
+        $kFactor = max(
+            $this->kFactor($rating, $ratedGames),
+            $this->kFactor($opponentRating, $opponentRatedGames),
+        );
 
-        $dSquared = 1.0 / (self::Q ** 2 * $g ** 2 * $expected * (1 - $expected));
-        $denominator = (1.0 / ($deviation ** 2)) + (1.0 / $dSquared);
+        $expected = 1.0 / (1.0 + 10 ** (($opponentRating - $rating) / 400));
 
-        $rating = $player->rating + (self::Q / $denominator) * $g * ($score - $expected);
-        $newDeviation = sqrt(1.0 / $denominator);
-
-        return [
-            'rating' => max(self::MIN_RATING, (int) round($rating)),
-            'deviation' => (int) round(min(self::MAX_DEVIATION, max(self::MIN_DEVIATION, $newDeviation))),
-        ];
+        return max(self::MIN_RATING, (int) round($rating + $kFactor * ($score - $expected)));
     }
 
-    private function g(float $deviation): float
+    private function kFactor(int $rating, int $ratedGames): int
     {
-        return 1.0 / sqrt(1.0 + (3.0 * self::Q ** 2 * $deviation ** 2) / (M_PI ** 2));
+        if ($ratedGames < self::PROVISIONAL_GAMES || $rating < 1200) {
+            return 40;
+        }
+
+        if ($rating < 1800) {
+            return 32;
+        }
+
+        return 16;
     }
 
-    private function expected(int $rating, int $opponentRating, float $g): float
+    private function ratedGames(User $player, ?string $format): int
     {
-        return 1.0 / (1.0 + 10 ** (-$g * ($rating - $opponentRating) / 400));
+        return RatingHistory::query()
+            ->where('user_id', $player->id)
+            ->when($format !== null, fn ($query) => $query->where('format', $format))
+            ->count();
     }
 }

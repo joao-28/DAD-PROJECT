@@ -20,7 +20,7 @@ class PlatformSettingFactory extends Factory
             'eur_to_coins_rate' => 100,
             'payment_fee_percent' => 10,
             'tournament_rake_percent' => 10,
-            'ranked_entry_fee' => 100,
+            'ranked_entry_fee' => 0,
             'min_withdraw_coins' => 100,
         ];
     }

@@ -18,7 +18,7 @@ spec:
       containers:
         - name: websockets
           # Internal ESTG registry (HTTP, no auth in the tutorials).
-          image: registry-172.22.21.115.sslip.io/dad-group-36/ws:v1.0.0
+          image: registry-172.22.21.115.sslip.io/dad-group-36/ws:v1.1.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 3000

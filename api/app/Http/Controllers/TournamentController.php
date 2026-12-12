@@ -6,6 +6,7 @@ use App\Http\Requests\StoreTournamentRequest;
 use App\Http\Requests\UpdateTournamentRequest;
 use App\Http\Resources\TournamentParticipantResource;
 use App\Http\Resources\TournamentResource;
+use App\Models\PlatformSetting;
 use App\Models\Tournament;
 use App\Models\TournamentParticipant;
 use App\Services\WalletService;
@@ -100,13 +101,13 @@ class TournamentController extends Controller
             ]);
         }
 
-        if ($tournament->min_rating !== null && $user->rating < $tournament->min_rating) {
+        if ($tournament->min_rating !== null && $user->ratingForFormat((string) $tournament->time_control) < $tournament->min_rating) {
             throw ValidationException::withMessages([
                 'tournament' => ['Your rating is below the minimum for this tournament.'],
             ]);
         }
 
-        if ($tournament->max_rating !== null && $user->rating > $tournament->max_rating) {
+        if ($tournament->max_rating !== null && $user->ratingForFormat((string) $tournament->time_control) > $tournament->max_rating) {
             throw ValidationException::withMessages([
                 'tournament' => ['Your rating is above the maximum for this tournament.'],
             ]);
@@ -137,7 +138,7 @@ class TournamentController extends Controller
                 'registered_at' => now(),
             ]);
 
-            $tournament->increment('prize_pool', (int) $tournament->entry_fee);
+            $tournament->increment('prize_pool', $this->netEntryContribution($tournament));
 
             return $participant;
         });
@@ -176,10 +177,21 @@ class TournamentController extends Controller
             $participant->delete();
 
             $tournament->update([
-                'prize_pool' => max(0, (int) $tournament->prize_pool - (int) $tournament->entry_fee),
+                'prize_pool' => max(0, (int) $tournament->prize_pool - $this->netEntryContribution($tournament)),
             ]);
         });
 
         return response()->noContent();
+    }
+
+    /**
+     * The platform keeps the configured rake, so only the remaining amount
+     * reaches the prize pool.
+     */
+    private function netEntryContribution(Tournament $tournament): int
+    {
+        $rake = (float) PlatformSetting::current()->tournament_rake_percent;
+
+        return (int) floor((int) $tournament->entry_fee * (100 - $rake) / 100);
     }
 }

@@ -1,0 +1,171 @@
+<script setup>
+import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
+import { ChevronDown } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/stores/auth'
+import logo from '@/assets/checkers-icon.png'
+
+const authStore = useAuthStore()
+const route = useRoute()
+const playMenu = ref(null)
+const playOpen = ref(false)
+
+const links = [
+  { label: 'Torneios', to: '/tournaments' },
+  { label: 'Assistir', to: '/watch' },
+  { label: 'Ranking', to: '/ranking' },
+  { label: 'Carteira', to: '/wallet' },
+]
+
+const playLinks = [
+  { label: 'Casual', to: '/play' },
+  { label: 'Ranked', to: '/game?mode=ranked' },
+  { label: 'Treino', to: '/training' },
+]
+
+const isActive = (to) =>
+  to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(`${to}/`)
+
+const isPlayActive = () =>
+  route.path.startsWith('/game') ||
+  route.path === '/play' ||
+  route.path === '/training'
+
+const closePlayMenu = () => {
+  if (playMenu.value) {
+    playMenu.value.open = false
+  }
+
+  playOpen.value = false
+}
+
+const onPlayToggle = () => {
+  playOpen.value = playMenu.value?.open ?? false
+}
+
+const handleDocumentClick = (event) => {
+  if (playMenu.value?.open && !playMenu.value.contains(event.target)) {
+    closePlayMenu()
+  }
+}
+
+onMounted(() => document.addEventListener('click', handleDocumentClick))
+onUnmounted(() => document.removeEventListener('click', handleDocumentClick))
+
+watch(() => route.fullPath, closePlayMenu)
+
+const logout = () => {
+  toast.promise(authStore.logout(), {
+    loading: 'A sair...',
+    success: 'Sessão terminada',
+    error: 'Não foi possível sair',
+  })
+}
+</script>
+
+<template>
+  <div class="border-b border-border bg-[#4F7A35]">
+    <header
+      class="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-5 sm:px-10"
+    >
+      <div class="flex shrink-0 items-center gap-3">
+        <RouterLink to="/" class="flex items-center gap-3" aria-label="Página inicial">
+          <img
+            :src="logo"
+            alt=""
+            class="h-12 w-12 rounded-full object-cover ring-4 ring-white shadow-sm sm:h-14 sm:w-14"
+          />
+          <span class="text-2xl font-extrabold tracking-tight text-white">Damas</span>
+        </RouterLink>
+
+        <span
+          v-if="!authStore.isLoggedIn"
+          class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary"
+          title="A jogar como anónimo"
+        >
+          Guest
+        </span>
+      </div>
+
+      <nav
+        class="order-3 flex w-full flex-wrap justify-center gap-x-1 gap-y-1 text-[15px] sm:order-2 sm:w-auto sm:justify-start"
+      >
+        <details ref="playMenu" class="relative" @toggle="onPlayToggle">
+          <summary
+            class="flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-1.5 transition-colors [&::-webkit-details-marker]:hidden"
+            :class="
+              isPlayActive()
+                ? 'bg-[#3F6630] font-bold text-white'
+                : 'font-semibold text-white hover:bg-[#3F6630]'
+            "
+          >
+            Jogar
+            <ChevronDown
+              class="size-3 transition-transform"
+              :class="playOpen ? 'rotate-180' : ''"
+              aria-hidden="true"
+            />
+          </summary>
+
+          <div
+            class="absolute left-0 top-full z-50 mt-2 w-44 rounded-lg border border-border bg-card p-1 shadow-lg"
+          >
+            <RouterLink
+              v-for="item in playLinks"
+              :key="item.to"
+              :to="item.to"
+              class="block rounded-md px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
+              @click="closePlayMenu"
+            >
+              {{ item.label }}
+            </RouterLink>
+          </div>
+        </details>
+
+        <RouterLink
+          v-for="link in links"
+          :key="link.to"
+          :to="link.to"
+          class="rounded-md px-3 py-1.5 transition-colors"
+          :class="
+            isActive(link.to)
+              ? 'bg-[#3F6630] font-bold text-white'
+              : 'font-semibold text-white hover:bg-[#3F6630]'
+          "
+        >
+          {{ link.label }}
+        </RouterLink>
+      </nav>
+
+      <div class="order-2 flex items-center gap-3 text-sm sm:order-3">
+        <template v-if="authStore.isLoggedIn">
+          <span
+            class="inline-flex items-center gap-2 rounded-md border border-primary/25 bg-secondary px-4 py-2 font-medium text-primary"
+          >
+            Saldo <b>{{ authStore.currentUser?.wallet?.balance ?? 0 }} Ð</b>
+          </span>
+          <Button variant="outline" class="cursor-pointer" @click="logout">
+            {{ authStore.currentUser?.name }} · Sair
+          </Button>
+        </template>
+        <Button v-else as-child variant="outline" class="cursor-pointer">
+          <RouterLink to="/login">Entrar</RouterLink>
+        </Button>
+
+        <RouterLink
+          to="/about"
+          class="rounded-md px-3 py-1.5 transition-colors"
+          :class="
+            isActive('/about')
+              ? 'bg-[#3F6630] font-bold text-white'
+              : 'font-semibold text-white hover:bg-[#3F6630] hover:text-white'
+          "
+        >
+          Sobre
+        </RouterLink>
+      </div>
+    </header>
+  </div>
+</template>

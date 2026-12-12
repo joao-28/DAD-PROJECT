@@ -20,7 +20,8 @@ class RatingHistoryFactory extends Factory
         return [
             'user_id' => User::factory(),
             'game_id' => Game::factory(),
-            'rating_before' => 1300,
+            'format' => 'rapid',
+            'rating_before' => 1000,
             'rating_after' => 1320,
             'rating_deviation_before' => 350,
             'rating_deviation_after' => 330,

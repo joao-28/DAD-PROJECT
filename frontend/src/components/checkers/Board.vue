@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch, onWatcherCleanup } from 'vue'
+import { computed, ref, watch, onWatcherCleanup, onMounted, onUnmounted } from 'vue'
 import {
   generateBoard,
   getLegalMoves,
@@ -21,7 +21,26 @@ const props = defineProps({
     type: String,
     default: 'white',
   },
+  mode: {
+    type: String,
+    default: 'bot',
+  },
+  difficulty: {
+    type: String,
+    default: 'medium',
+  },
+  timeControl: {
+    type: Object,
+    default: null,
+  },
+  // When present, the board is controlled by the WebSocket server.
+  networkState: {
+    type: Object,
+    default: null,
+  },
 })
+
+const emit = defineEmits(['move'])
 
 const board = ref(generateBoard())
 const forca = ref(createForcaState(board.value))
@@ -55,17 +74,61 @@ const otherColor = (color) => {
   return color === 'white' ? 'black' : 'white'
 }
 
-const isPlayerTurn = computed(() =>
-  !winner.value &&
-  !drawReason.value &&
-  currentTurn.value === props.playerColor,
+const colorLabel = (color) => (color === 'white' ? 'brancas' : 'pretas')
+
+const isLocal = computed(() => props.mode === 'local')
+const isNetwork = computed(() => Boolean(props.networkState))
+
+const activeBoard = computed(() =>
+  isNetwork.value ? props.networkState.board : board.value,
 )
 
+const activeTurn = computed(() =>
+  isNetwork.value ? props.networkState.turn : currentTurn.value,
+)
+
+const isPlayerTurn = computed(() => {
+  if (isNetwork.value) {
+    return (
+      props.networkState.status === 'playing' &&
+      props.networkState.turn === props.playerColor
+    )
+  }
+
+  if (winner.value || drawReason.value) return false
+
+  return isLocal.value || currentTurn.value === props.playerColor
+})
+
 const gameStatus = computed(() => {
+  if (isNetwork.value) {
+    const state = props.networkState
+
+    if (state.status === 'waiting') return 'À espera de oponente…'
+
+    if (state.status === 'finished') {
+      if (state.result === 'draw') {
+        return drawStatus(state.resultReason)
+      }
+
+      return state.winner === props.playerColor
+        ? 'Ganhaste!'
+        : 'Perdeste.'
+    }
+
+    return state.turn === props.playerColor
+      ? 'A tua vez.'
+      : 'Vez do oponente…'
+  }
+
   if (winner.value) {
+    if (isLocal.value) {
+      return `As ${colorLabel(winner.value)} ganharam!`
+    }
+
     return winner.value === props.playerColor
       ? 'Ganhaste!'
-      : 'O computador ganhou.'
+      : 'O bot ganhou.'
   }
 
   if (drawReason.value === 'threefold_repetition') {
@@ -73,18 +136,103 @@ const gameStatus = computed(() => {
   }
 
   if (drawReason.value === 'twenty_moves') {
-  return 'Empate pela regra dos 20 lances.'
-}
+    return 'Empate pela regra dos 20 lances.'
+  }
 
-if (drawReason.value === 'forca') {
-  return 'Empate pela regra da forçada.'
-}
+  if (drawReason.value === 'forca') {
+    return 'Empate pela regra da forçada.'
+  }
+
+  if (isLocal.value) {
+    return `Vez das ${colorLabel(currentTurn.value)}.`
+  }
 
   return isPlayerTurn.value
     ? 'A tua vez.'
-    : 'O computador está a jogar…'
+    : 'O bot está a jogar…'
 })
 
+const drawStatus = (reason) => {
+  if (reason === 'threefold_repetition') {
+    return 'Empate por repetição de posição.'
+  }
+
+  if (reason === 'twenty_moves') {
+    return 'Empate pela regra dos 20 lances.'
+  }
+
+  if (reason === 'forca') {
+    return 'Empate pela regra da forçada.'
+  }
+
+  if (reason === 'agreement') {
+    return 'Empate por acordo mútuo.'
+  }
+
+  return 'Empate.'
+}
+
+const hasClock = computed(() => Boolean(props.timeControl) && !isNetwork.value)
+
+const initialSeconds = computed(() => {
+  if (!props.timeControl) return null
+
+  return Math.max(0, Math.round(Number(props.timeControl.minutes ?? 0) * 60))
+})
+
+const timeLeft = ref({
+  white: initialSeconds.value,
+  black: initialSeconds.value,
+})
+
+let clockId = null
+
+const formatClock = (color) => {
+  const seconds = timeLeft.value[color]
+
+  if (seconds === null || seconds === undefined) return '--:--'
+
+  const safe = Math.max(0, seconds)
+  const minutes = Math.floor(safe / 60)
+  const rest = safe % 60
+
+  return `${minutes}:${String(rest).padStart(2, '0')}`
+}
+
+const stopClock = () => {
+  if (clockId !== null) {
+    clearInterval(clockId)
+    clockId = null
+  }
+}
+
+const tickClock = () => {
+  if (winner.value || drawReason.value) {
+    stopClock()
+    return
+  }
+
+  const turn = currentTurn.value
+  const remaining = timeLeft.value[turn]
+
+  if (remaining === null || remaining === undefined) return
+
+  timeLeft.value[turn] = remaining - 1
+
+  if (timeLeft.value[turn] <= 0) {
+    timeLeft.value[turn] = 0
+    winner.value = otherColor(turn)
+    stopClock()
+  }
+}
+
+onMounted(() => {
+  if (hasClock.value) {
+    clockId = setInterval(tickClock, 1000)
+  }
+})
+
+onUnmounted(stopClock)
 
 const finishMove = (nextBoard, move) => {
   moveHistory.value.push(
@@ -101,13 +249,13 @@ const finishMove = (nextBoard, move) => {
   twentyMoveCounts.value = updateTwentyMoveCounts(
     board.value,
     nextBoard,
-    currentTurn.value,
+    mover,
     twentyMoveCounts.value,
   )
 
   forca.value = updateForcaState(
     nextBoard,
-    currentTurn.value,
+    mover,
     forca.value,
   )
 
@@ -132,7 +280,7 @@ const displayOrder = computed(() => {
 
 const legalMoves = computed(() =>
   isPlayerTurn.value
-    ? getLegalMoves(board.value, props.playerColor)
+    ? getLegalMoves(activeBoard.value, activeTurn.value)
     : [],
 )
 const requiredCaptures = computed(() =>
@@ -156,9 +304,11 @@ const availableMoves = computed(() => {
 
 // Mostra a peça na posição intermédia durante a captura.
 const displayBoard = computed(() => {
-  if (selectedPath.value.length < 2) return board.value
+  const source = activeBoard.value
 
-  const preview = board.value.map((row) => [...row])
+  if (selectedPath.value.length < 2) return source
+
+  const preview = source.map((row) => [...row])
   const from = selectedPath.value[0]
   const to = selectedPath.value.at(-1)
   const piece = preview[from.row][from.col]
@@ -227,16 +377,24 @@ if (completedMove) {
 }
 
     if (isComplete) {
+      if (isNetwork.value) {
+        // The server is authoritative: send the full path and wait for the
+        // resulting `game-change` event to update the board.
+        emit('move', nextPath)
+        selectedPath.value = []
+        return
+      }
+
       // Só aplica a jogada quando o percurso estiver completo.
       const nextBoard = applyMove(
         board.value,
-        props.playerColor,
+        currentTurn.value,
         nextPath,
       )
 
       if (nextBoard) {
         finishMove(nextBoard)
-    }
+      }
     } else {
       selectedPath.value = nextPath
     }
@@ -247,9 +405,13 @@ if (completedMove) {
   // Depois do primeiro salto, é obrigatório continuar a captura.
   if (selectedPath.value.length > 1) return
 
-  const piece = board.value[row][col]
+  const piece = activeBoard.value[row][col]
 
-  if (!piece || piece.color !== props.playerColor || isSelected(row, col)) {
+  if (
+    !piece ||
+    piece.color !== activeTurn.value ||
+    isSelected(row, col)
+  ) {
     selectedPath.value = []
     return
   }
@@ -260,6 +422,7 @@ if (completedMove) {
 
   selectedPath.value = canMove ? [{ row, col }] : []
 }
+
 watch(
   () => moveHistory.value.length,
   () => {
@@ -274,6 +437,9 @@ watch(
 watch(
   currentTurn,
   (turn) => {
+    // Network games are validated and advanced by the WebSocket server.
+    if (isNetwork.value) return
+
     if (winner.value || drawReason.value) return
 
     const moves = getLegalMoves(board.value, turn)
@@ -281,12 +447,13 @@ watch(
     // Verifica primeiro se alguém perdeu.
     if (moves.length === 0) {
       winner.value = otherColor(turn)
+      stopClock()
       return
     }
-    
-    if (forca.value.active && forca.value.moves >= 12) 
-    {
+
+    if (forca.value.active && forca.value.moves >= 12) {
       drawReason.value = 'forca'
+      stopClock()
       return
     }
 
@@ -294,18 +461,20 @@ watch(
 
     if ((positionCounts.get(key) ?? 0) >= 3) {
       drawReason.value = 'threefold_repetition'
+      stopClock()
       return
     }
 
     if (
       isTwentyMoveEndgame(board.value) &&
       twentyMoveCounts.value.white >= 20 &&
-      twentyMoveCounts.value.black >= 20)     
-      {
-        drawReason.value = 'twenty_moves'
-        return
-      }
-    if (turn === props.playerColor) return
+      twentyMoveCounts.value.black >= 20) {
+      drawReason.value = 'twenty_moves'
+      stopClock()
+      return
+    }
+
+    if (isLocal.value || turn === props.playerColor) return
 
     const timer = setTimeout(() => {
       if (
@@ -314,7 +483,9 @@ watch(
         currentTurn.value !== turn
       ) return
 
-      const move = moves[Math.floor(Math.random() * moves.length)]
+      const move = chooseBotMove(board.value, turn, props.difficulty)
+
+      if (!move) return
 
       const nextBoard = applyMove(
         board.value,
@@ -331,9 +502,42 @@ watch(
   },
   { immediate: true },
 )
+
+// Discard any half-built selection when the authoritative state changes.
+watch(
+  () => [props.networkState?.turn, props.networkState?.status, props.networkState?.moves],
+  () => {
+    selectedPath.value = []
+  },
+)
 </script>
 
 <template>
+  <div
+    v-if="hasClock"
+    class="mx-auto mb-3 flex max-w-[560px] items-center justify-between gap-3 text-sm font-semibold"
+  >
+    <span
+      class="rounded-md border px-3 py-1 tabular-nums"
+      :class="
+        !winner && !drawReason && currentTurn === 'white'
+          ? 'border-primary bg-secondary text-primary'
+          : 'border-border text-muted-foreground'
+      "
+    >
+      Brancas · {{ formatClock('white') }}
+    </span>
+    <span
+      class="rounded-md border px-3 py-1 tabular-nums"
+      :class="
+        !winner && !drawReason && currentTurn === 'black'
+          ? 'border-primary bg-secondary text-primary'
+          : 'border-border text-muted-foreground'
+      "
+    >
+      Pretas · {{ formatClock('black') }}
+    </span>
+  </div>
   <p class="text-center font-semibold" aria-live="polite">
     {{ gameStatus }}
   </p>
@@ -421,7 +625,7 @@ watch(
   width: 100%;
   max-width: 560px;
   margin: 20px auto;
-  border: 6px solid #374151;
+  border: 6px solid #2F4A22;
 }
 
 .board-row {
@@ -508,16 +712,16 @@ watch(
 }
 
 .cell:focus-visible {
-  outline: 3px solid #2563eb;
+  outline: 3px solid #4F7A35;
   outline-offset: -3px;
 }
 
 .dark-square {
-  background: #648572;
+  background: #5F8F45;
 }
 
 .light-square {
-  background: #e3e9e2;
+  background: #E8F2D8;
 }
 
 .piece {
@@ -532,20 +736,28 @@ watch(
 
 .piece.must-capture {
   box-shadow:
-    0 0 0 4px #f97316,
-    0 0 12px rgb(249 115 22 / 55%),
+    0 0 0 4px #facc15,
+    0 0 12px rgb(250 204 21 / 60%),
     0 3px 4px rgb(0 0 0 / 30%);
 }
 
+.piece .crown {
+  display: block;
+  width: 58%;
+  height: auto;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 35%));
+}
+
 .white {
-  background: #f9fafb;
-  border: 3px solid #cbd5e1;
-  color: #111827;
+  background: #F8FCF4;
+  border: 3px solid #B9CFA6;
+  color: #1F2A1B;
 }
 
 .black {
-  background: #1f2937;
-  border: 3px solid #111827;
+  background: #26351F;
+  border: 3px solid #172012;
   color: white;
 }
 </style>
