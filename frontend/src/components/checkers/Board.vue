@@ -10,8 +10,11 @@ import {
   createForcaState,
   updateForcaState
 } from '@/lib/gamelogic'
-import { chooseBotMove } from '@/lib/bot'
-import crownIcon from '@/assets/king-crown.svg'
+import {
+  getSquareNumber,
+  createMoveRecord,
+  formatMove,
+} from '@/lib/moveHistory'
 
 const props = defineProps({
   playerColor: {
@@ -49,6 +52,19 @@ const twentyMoveCounts = ref({
   white: 0,
   black: 0,
 })
+const moveHistory = ref([])
+const historyElement = ref(null)
+
+const moveRows = computed(() =>
+  Array.from(
+    { length: Math.ceil(moveHistory.value.length / 2) },
+    (_, index) => ({
+      number: index + 1,
+      white: moveHistory.value[index * 2],
+      black: moveHistory.value[index * 2 + 1] ?? null,
+    }),
+  ),
+)
 
 const positionCounts = new Map([
   [getPositionKey(board.value, currentTurn.value), 1],
@@ -218,17 +234,17 @@ onMounted(() => {
 
 onUnmounted(stopClock)
 
-const finishMove = (nextBoard) => {
-  const mover = currentTurn.value
-  const nextTurn = otherColor(mover)
-
-  if (hasClock.value) {
-    const increment = Number(props.timeControl.increment ?? 0)
-
-    if (increment > 0) {
-      timeLeft.value[mover] = (timeLeft.value[mover] ?? 0) + increment
-    }
-  }
+const finishMove = (nextBoard, move) => {
+  moveHistory.value.push(
+  createMoveRecord(
+    board.value,
+    nextBoard,
+    currentTurn.value,
+    move,
+    moveHistory.value.length + 1,
+  ),
+)
+  const nextTurn = otherColor(currentTurn.value)
 
   twentyMoveCounts.value = updateTwentyMoveCounts(
     board.value,
@@ -342,9 +358,23 @@ const selectPiece = (row, col) => {
   if (matchingMoves.length > 0) {
     const nextPath = [...selectedPath.value, { row, col }]
 
-    const isComplete = matchingMoves.some(
-      (move) => move.path.length === nextPath.length,
-    )
+    const completedMove = matchingMoves.find(
+  (move) => move.path.length === nextPath.length,
+)
+
+if (completedMove) {
+  const nextBoard = applyMove(
+    board.value,
+    props.playerColor,
+    nextPath,
+  )
+
+  if (nextBoard) {
+    finishMove(nextBoard, completedMove)
+  }
+} else {
+  selectedPath.value = nextPath
+}
 
     if (isComplete) {
       if (isNetwork.value) {
@@ -393,6 +423,17 @@ const selectPiece = (row, col) => {
   selectedPath.value = canMove ? [{ row, col }] : []
 }
 
+watch(
+  () => moveHistory.value.length,
+  () => {
+    const element = historyElement.value
+
+    if (element) {
+      element.scrollTop = element.scrollHeight
+    }
+  },
+  { flush: 'post' },
+)
 watch(
   currentTurn,
   (turn) => {
@@ -453,7 +494,7 @@ watch(
       )
 
       if (nextBoard) {
-        finishMove(nextBoard)
+        finishMove(nextBoard, move)
       }
     }, 500)
 
@@ -498,53 +539,84 @@ watch(
     </span>
   </div>
   <p class="text-center font-semibold" aria-live="polite">
-     {{ gameStatus }}
+    {{ gameStatus }}
   </p>
-  <p v-if="forca.active" class="text-center text-sm text-muted-foreground">
+
+  <p v-if="forca.active" class="text-center text-sm text-gray-600">
     Forçada —
     {{ forca.side === 'white' ? 'Brancas' : 'Pretas' }}:
     {{ forca.moves }}/12
   </p>
-  <div class="board">
-    <div
-      v-for="rowIndex in displayOrder"
-      :key="rowIndex"
-      class="board-row"
-    >
-      <button
-        v-for="colIndex in displayOrder"
-        :key="colIndex"
-        type="button"
-        class="cell"
-        :class="{
-          'dark-square': (rowIndex + colIndex) % 2 === 0,
-          'light-square': (rowIndex + colIndex) % 2 !== 0,
-          selected: isSelected(rowIndex, colIndex),
-          'possible-move': isAvailableMove(rowIndex, colIndex),
-        }"
-        :aria-pressed="isSelected(rowIndex, colIndex)"
-        :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
-        @click="selectPiece(rowIndex, colIndex)"
-      >
-        <span
-          v-if="displayBoard[rowIndex][colIndex]"
+
+  <div class="game-layout">
+    <div class="board">
+      <div v-for="rowIndex in displayOrder" :key="rowIndex" class="board-row">
+        <button
+          v-for="colIndex in displayOrder"
+          :key="colIndex"
+          type="button"
+          class="cell"
+          :class="{
+            'dark-square': (rowIndex + colIndex) % 2 === 0,
+            'light-square': (rowIndex + colIndex) % 2 !== 0,
+            selected: isSelected(rowIndex, colIndex),
+            'possible-move': isAvailableMove(rowIndex, colIndex),
+          }"
+          :aria-pressed="isSelected(rowIndex, colIndex)"
+          :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
+          @click="selectPiece(rowIndex, colIndex)"
+        >
+          <span v-if="(rowIndex + colIndex) % 2 === 0" class="square-number">
+            {{ getSquareNumber(rowIndex, colIndex) }}
+          </span>
+
+          <span
+            v-if="displayBoard[rowIndex][colIndex]"
             class="piece"
-              :class="[
-                displayBoard[rowIndex][colIndex].color,
-                {
-                  'must-capture': isRequiredCapturePiece(rowIndex, colIndex),
-                },
-              ]">
-            <img
-              v-if="displayBoard[rowIndex][colIndex].king"
-              :src="crownIcon"
-              class="crown"
-              alt=""
-              draggable="false"
-            />
-        </span>
-      </button>
+            :class="[
+              displayBoard[rowIndex][colIndex].color,
+              { 'must-capture': isRequiredCapturePiece(rowIndex, colIndex) },
+            ]"
+          >
+            <span v-if="displayBoard[rowIndex][colIndex].king">D</span>
+          </span>
+        </button>
+      </div>
     </div>
+
+    <aside class="move-history">
+      <h2 class="font-semibold">Jogadas</h2>
+
+      <p v-if="moveHistory.length === 0" class="text-sm text-gray-600">
+        As jogadas aparecem aqui quando a partida começar.
+      </p>
+
+      <div v-else ref="historyElement" class="history-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">N.º</th>
+              <th scope="col">Brancas</th>
+              <th scope="col">Pretas</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr v-for="row in moveRows" :key="row.number">
+              <th scope="row">{{ row.number }}</th>
+
+              <td :class="{ 'latest-move': row.white.number === moveHistory.length }">
+                {{ formatMove(row.white) }}
+              </td>
+
+              <td :class="{ 'latest-move': row.black?.number === moveHistory.length }">
+                {{ row.black ? formatMove(row.black) : '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </aside>
   </div>
 </template>
 
@@ -559,6 +631,61 @@ watch(
 .board-row {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 240px);
+  gap: 24px;
+  justify-content: center;
+  align-items: start;
+}
+
+.square-number {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #111827;
+  pointer-events: none;
+}
+
+.move-history {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: white;
+}
+
+.history-scroll {
+  max-height: 520px;
+  overflow: auto;
+}
+
+.move-history table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-history th,
+.move-history td {
+  padding: 8px 6px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: center;
+}
+
+.latest-move {
+  background: #fef3c7;
+  font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .game-layout {
+    grid-template-columns: minmax(0, 560px);
+  }
 }
 
 .cell {
