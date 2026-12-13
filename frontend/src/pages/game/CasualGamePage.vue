@@ -291,6 +291,7 @@ watch(
       <Board
         :player-color="bottomColor"
         :network-state="game"
+        :read-only="!isPlayer"
         class="!my-1"
         @move="onMove"
       />

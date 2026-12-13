@@ -15,11 +15,16 @@ import {
   createMoveRecord,
   formatMove,
 } from '@/lib/moveHistory'
+import { chooseBotMove } from '@/lib/bot'
 
 const props = defineProps({
   playerColor: {
     type: String,
     default: 'white',
+  },
+  readOnly: {
+    type: Boolean,
+    default: false,
   },
   mode: {
     type: String,
@@ -88,6 +93,7 @@ const activeTurn = computed(() =>
 )
 
 const isPlayerTurn = computed(() => {
+  if (props.readOnly) return false
   if (isNetwork.value) {
     return (
       props.networkState.status === 'playing' &&
@@ -110,12 +116,16 @@ const gameStatus = computed(() => {
       if (state.result === 'draw') {
         return drawStatus(state.resultReason)
       }
-
+      if (props.readOnly) {
+         return `As ${colorLabel(state.winner)} ganharam!`
+      }
       return state.winner === props.playerColor
         ? 'Ganhaste!'
         : 'Perdeste.'
     }
-
+    if (props.readOnly) {
+       return `Vez das ${colorLabel(state.turn)}.`
+    }
     return state.turn === props.playerColor
       ? 'A tua vez.'
       : 'Vez do oponente…'
@@ -235,16 +245,20 @@ onMounted(() => {
 onUnmounted(stopClock)
 
 const finishMove = (nextBoard, move) => {
+  if (isNetwork.value || winner.value || drawReason.value) return
+
+  const mover = currentTurn.value
+  const nextTurn = otherColor(mover)
+
   moveHistory.value.push(
-  createMoveRecord(
-    board.value,
-    nextBoard,
-    currentTurn.value,
-    move,
-    moveHistory.value.length + 1,
-  ),
-)
-  const nextTurn = otherColor(currentTurn.value)
+    createMoveRecord(
+      board.value,
+      nextBoard,
+      mover,
+      move,
+      moveHistory.value.length + 1,
+    ),
+  )
 
   twentyMoveCounts.value = updateTwentyMoveCounts(
     board.value,
@@ -259,13 +273,19 @@ const finishMove = (nextBoard, move) => {
     forca.value,
   )
 
+  if (hasClock.value) {
+    const increment = Number(props.timeControl?.increment ?? 0)
+
+    if (Number.isFinite(increment) && increment > 0) {
+      timeLeft.value[mover] += Math.floor(increment)
+    }
+  }
+
   board.value = nextBoard
   selectedPath.value = []
 
   const key = getPositionKey(nextBoard, nextTurn)
-  const occurrences = positionCounts.get(key) ?? 0
-
-  positionCounts.set(key, occurrences + 1)
+  positionCounts.set(key, (positionCounts.get(key) ?? 0) + 1)
 
   currentTurn.value = nextTurn
 }
@@ -348,6 +368,7 @@ const isAvailableMove = (row, col) => {
 
 const selectPiece = (row, col) => {
   if (!isPlayerTurn.value) return
+
   const nextIndex = selectedPath.value.length
 
   const matchingMoves = availableMoves.value.filter((move) =>
@@ -359,50 +380,34 @@ const selectPiece = (row, col) => {
     const nextPath = [...selectedPath.value, { row, col }]
 
     const completedMove = matchingMoves.find(
-  (move) => move.path.length === nextPath.length,
-)
+      (move) => move.path.length === nextPath.length,
+    )
 
-if (completedMove) {
-  const nextBoard = applyMove(
-    board.value,
-    props.playerColor,
-    nextPath,
-  )
-
-  if (nextBoard) {
-    finishMove(nextBoard, completedMove)
-  }
-} else {
-  selectedPath.value = nextPath
-}
-
-    if (isComplete) {
-      if (isNetwork.value) {
-        // The server is authoritative: send the full path and wait for the
-        // resulting `game-change` event to update the board.
-        emit('move', nextPath)
-        selectedPath.value = []
-        return
-      }
-
-      // Só aplica a jogada quando o percurso estiver completo.
-      const nextBoard = applyMove(
-        board.value,
-        currentTurn.value,
-        nextPath,
-      )
-
-      if (nextBoard) {
-        finishMove(nextBoard)
-      }
-    } else {
+    if (!completedMove) {
       selectedPath.value = nextPath
+      return
+    }
+
+    if (isNetwork.value) {
+      emit('move', nextPath)
+      selectedPath.value = []
+      return
+    }
+
+    const nextBoard = applyMove(
+      board.value,
+      currentTurn.value,
+      nextPath,
+    )
+
+    if (nextBoard) {
+      finishMove(nextBoard, completedMove)
     }
 
     return
   }
 
-  // Depois do primeiro salto, é obrigatório continuar a captura.
+  // Depois do primeiro salto, esta peça tem de continuar.
   if (selectedPath.value.length > 1) return
 
   const piece = activeBoard.value[row][col]
@@ -435,10 +440,13 @@ watch(
   { flush: 'post' },
 )
 watch(
-  currentTurn,
-  (turn) => {
+  [currentTurn, isNetwork, () => props.mode, () => props.readOnly],
+  ([turn]) => {
     // Network games are validated and advanced by the WebSocket server.
-    if (isNetwork.value) return
+    if (isNetwork.value || props.readOnly) {
+      stopClock()
+      return
+    }
 
     if (winner.value || drawReason.value) return
 
@@ -477,11 +485,15 @@ watch(
     if (isLocal.value || turn === props.playerColor) return
 
     const timer = setTimeout(() => {
-      if (
+      if 
+      (
+        isNetwork.value ||
+        props.readOnly ||
         winner.value ||
         drawReason.value ||
         currentTurn.value !== turn
-      ) return
+      ) 
+      return
 
       const move = chooseBotMove(board.value, turn, props.difficulty)
 

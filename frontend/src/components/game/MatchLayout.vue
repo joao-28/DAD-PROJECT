@@ -6,8 +6,8 @@ defineProps({
 </script>
 
 <template>
-  <div class="mx-auto flex max-w-[1200px] flex-wrap items-start gap-8 p-5 sm:p-10">
-    <div class="min-w-0 flex-[0_1_560px]">
+  <div class="mx-auto flex max-w-[1440px] flex-wrap items-start justify-center gap-8 p-5 sm:p-10">
+    <div class="min-w-0 flex-[0_1_824px]">
       <slot name="board" />
     </div>
 
