@@ -112,6 +112,40 @@ const remainingFor = (color) => {
 const topTime = computed(() => formatTime(remainingFor(topColor.value)))
 const bottomTime = computed(() => formatTime(remainingFor(bottomColor.value)))
 
+const isLowTime = (color) => {
+  const seconds = remainingFor(color)
+
+  return seconds !== null && seconds > 0 && seconds <= 20
+}
+
+const myClock = computed(() => {
+  const color = gameStore.myColor
+
+  if (!isPlayer.value || !color) return null
+
+  return remainingFor(color)
+})
+
+const lowTimeWarned = ref(false)
+
+watch(
+  myClock,
+  (seconds) => {
+    if (seconds === null) return
+
+    if (seconds > 20) {
+      lowTimeWarned.value = false
+      return
+    }
+
+    if (seconds <= 20 && seconds > 0 && !lowTimeWarned.value) {
+      lowTimeWarned.value = true
+      toast.warning('Restam 20 segundos no teu relógio.')
+    }
+  },
+  { flush: 'post' },
+)
+
 const title = computed(() => {
   if (!game.value) return 'Partida casual'
   if (gameStore.isSpectator) return isRanked.value ? 'A assistir · Ranked' : 'A assistir · Casual'
@@ -261,6 +295,22 @@ const isMyTurn = computed(() => {
   )
 })
 
+// Lichess-style grace: the clock is frozen until the first move. The player to
+// move sees the remaining seconds of that free window.
+const firstMoveSeconds = computed(() => {
+  const state = game.value
+
+  if (
+    state?.status !== 'playing' ||
+    state.moves > 0 ||
+    !state.firstMoveDeadline
+  ) {
+    return null
+  }
+
+  return Math.max(0, Math.ceil((state.firstMoveDeadline - now.value) / 1000))
+})
+
 const turnMessage = computed(() => {
   const state = game.value
 
@@ -271,6 +321,16 @@ const turnMessage = computed(() => {
   }
 
   if (state.status === 'finished') return resultText.value
+
+  if (firstMoveSeconds.value !== null) {
+    if (isMyTurn.value) {
+      return `Primeira jogada · ${firstMoveSeconds.value}s`
+    }
+
+    return isPlayer.value
+      ? 'À espera da primeira jogada…'
+      : `Primeira jogada · ${firstMoveSeconds.value}s`
+  }
 
   if (gameStore.isSpectator) {
     return `Vez das ${state.turn === 'white' ? 'brancas' : 'pretas'}`
@@ -355,6 +415,8 @@ const backToLobby = () => {
 
 const enter = async () => {
   const id = Number(route.params.id)
+
+  lowTimeWarned.value = false
 
   if (!Number.isFinite(id) || id <= 0) {
     loading.value = false
@@ -445,6 +507,7 @@ watch(
     :guest="playerGuest(topColor)"
     :admin="playerAdmin(topColor)"
     :photo="playerPhoto(topColor)"
+    :low="!reviewing && isLowTime(topColor)"
   />
 
   <GameReplay
@@ -489,6 +552,7 @@ watch(
     :guest="playerGuest(bottomColor)"
     :admin="playerAdmin(bottomColor)"
     :photo="playerPhoto(bottomColor)"
+    :low="!reviewing && isLowTime(bottomColor)"
   />
 </template>
 

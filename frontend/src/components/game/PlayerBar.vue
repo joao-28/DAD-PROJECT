@@ -9,6 +9,7 @@ const props = defineProps({
   photo: { type: String, default: null },
   guest: { type: Boolean, default: false },
   admin: { type: Boolean, default: false },
+  low: { type: Boolean, default: false },
   showAvatar: { type: Boolean, default: true },
 })
 
@@ -37,7 +38,11 @@ const avatar = computed(() =>
         <span v-if="rating !== null" class="text-muted-foreground">· {{ rating }}</span>
       </span>
     </span>
-    <span v-if="time" class="shrink-0 rounded-lg border bg-card px-3 py-1.5 tabular-nums">
+    <span
+      v-if="time"
+      class="shrink-0 rounded-lg border px-3 py-1.5 tabular-nums"
+      :class="low ? 'border-red-500 bg-red-50 font-bold text-red-700' : 'bg-card'"
+    >
       {{ time }}
     </span>
   </div>

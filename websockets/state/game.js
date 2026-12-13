@@ -36,6 +36,10 @@ const RANKED_WINDOW_MAX = 800
 
 const JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
+// A player always has a few free seconds to make the first move, like Lichess:
+// the clock only starts counting after that move (or when the grace expires).
+export const FIRST_MOVE_GRACE_SECONDS = 10
+
 // Guests have no persisted Elo. A neutral provisional value still lets casual
 // rating windows apply to them, both when creating and when joining a table.
 export const GUEST_RATING = 1000
@@ -132,13 +136,17 @@ const startClock = (game) => {
 
     if (!config.base) {
         game.timeLeft = null
+        game.increment = 0
         game.turnStartedAt = null
+        game.firstMoveDeadline = null
         return
     }
 
     game.timeLeft = { white: config.base, black: config.base }
     game.increment = config.increment
-    game.turnStartedAt = Date.now()
+    // The clock is frozen until the first move is played.
+    game.turnStartedAt = null
+    game.firstMoveDeadline = Date.now() + FIRST_MOVE_GRACE_SECONDS * 1000
 }
 
 const startGame = (game) => {
@@ -169,6 +177,7 @@ const finish = (game, winner, reason) => {
     game.resultReason = reason
     game.finishedAt = new Date().toISOString()
     game.turnStartedAt = null
+    game.firstMoveDeadline = null
 }
 
 const finishDraw = (game, reason) => {
@@ -178,6 +187,7 @@ const finishDraw = (game, reason) => {
     game.resultReason = reason
     game.finishedAt = new Date().toISOString()
     game.turnStartedAt = null
+    game.firstMoveDeadline = null
 }
 
 export const createGame = ({
@@ -235,6 +245,7 @@ export const createGame = ({
         timeLeft: null,
         increment: 0,
         turnStartedAt: null,
+        firstMoveDeadline: null,
         drawOffer: null,
         disconnected: { white: null, black: null },
         abandoned: null,
@@ -472,7 +483,11 @@ export const makeMove = (game, user, path) => {
     }
 
     if (game.timeLeft !== null) {
-        const elapsed = (Date.now() - game.turnStartedAt) / 1000
+        // The first move is free: no clock is charged until the grace ends.
+        const elapsed =
+            game.turnStartedAt === null
+                ? 0
+                : (Date.now() - game.turnStartedAt) / 1000
         game.timeLeft[color] = Math.max(0, game.timeLeft[color] - elapsed)
 
         if (game.timeLeft[color] <= 0) {
@@ -509,6 +524,7 @@ export const makeMove = (game, user, path) => {
 
     game.turn = otherColor(color)
     game.turnStartedAt = game.timeLeft !== null ? Date.now() : null
+    game.firstMoveDeadline = null
 
     const key = getPositionKey(game.board, game.turn)
     game.positionCounts.set(key, (game.positionCounts.get(key) ?? 0) + 1)
@@ -722,14 +738,30 @@ export const respondDraw = (game, user, accept) => {
 
 /**
  * Advances server-side clocks. Called once per second by the WebSocket server.
- * Returns the games that changed so the caller can emit updates.
+ * Returns the games whose clock just started and the ones that timed out so the
+ * caller can emit updates.
  */
 export const tickClocks = () => {
+    const started = []
     const finished = []
     const now = Date.now()
 
     for (const game of games.values()) {
         if (game.status !== "playing" || game.timeLeft === null) continue
+
+        // When the free first-move window ends without a move, the clock starts
+        // from the deadline instead of leaving the game frozen forever.
+        if (
+            game.firstMoveDeadline !== null &&
+            game.firstMoveDeadline !== undefined &&
+            now >= game.firstMoveDeadline
+        ) {
+            game.turnStartedAt = game.firstMoveDeadline
+            game.firstMoveDeadline = null
+            started.push(game)
+        }
+
+        if (game.turnStartedAt === null) continue
 
         const remaining =
             game.timeLeft[game.turn] - (now - game.turnStartedAt) / 1000
@@ -741,7 +773,7 @@ export const tickClocks = () => {
         finished.push(game)
     }
 
-    return finished
+    return { started, finished }
 }
 
 export const serializeGame = (game) => {
@@ -771,6 +803,7 @@ export const serializeGame = (game) => {
         timeLeft: game.timeLeft,
         increment: game.increment,
         turnStartedAt: game.turnStartedAt,
+        firstMoveDeadline: game.firstMoveDeadline,
         drawOffer: game.drawOffer,
         disconnected: game.disconnected,
         abandoned: game.abandoned,

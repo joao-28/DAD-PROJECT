@@ -5,7 +5,7 @@ import { ChevronDown } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
-import { PLAYER_AVATAR, GUEST_AVATAR, ADMIN_AVATAR } from '@/lib/avatars'
+import { PLAYER_AVATAR, ADMIN_AVATAR } from '@/lib/avatars'
 import logo from '@/assets/checkers-icon.png'
 
 const authStore = useAuthStore()
@@ -123,16 +123,10 @@ const logout = () => {
 
         <span
           v-if="!authStore.isLoggedIn || isAdmin"
-          class="inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-semibold"
+          class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold"
           :class="isAdmin ? 'bg-red-100 text-red-700' : 'bg-secondary text-primary'"
           :title="isAdmin ? 'Sessão de administrador' : 'A jogar como anónimo'"
         >
-          <img
-            :src="isAdmin ? ADMIN_AVATAR : GUEST_AVATAR"
-            alt=""
-            aria-hidden="true"
-            class="size-6 rounded-full border border-white object-cover"
-          />
           {{ isAdmin ? 'Admin' : 'Guest' }}
         </span>
       </div>

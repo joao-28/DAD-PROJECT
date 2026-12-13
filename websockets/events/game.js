@@ -563,7 +563,12 @@ export const handleGameEvents = (io, socket) => {
  * expired reconnect windows into an abandonment the opponent can claim.
  */
 export const handleClockTick = (io) => {
-    const finished = tickClocks()
+    const { started, finished } = tickClocks()
+
+    for (const game of started) {
+        console.log(`[Game] ${game.mode} game ${game.id}: clock started`)
+        emitGame(io, game)
+    }
 
     for (const game of finished) {
         console.log(

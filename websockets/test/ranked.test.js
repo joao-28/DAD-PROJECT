@@ -7,11 +7,14 @@ import {
     isRankedTimeControl,
     joinGame,
     joinGameByCode,
+    makeMove,
     rankedWindowFor,
     removeWaitingRankedGamesFor,
     serializeGame,
     serializeLobby,
+    tickClocks,
 } from "../state/game.js"
+import { getLegalMoves } from "../game/engine.js"
 
 const player = (id, name) => ({ id: String(id), name, guest: false })
 
@@ -56,6 +59,56 @@ test("the ranked queue pairs a second player into the waiting table", () => {
     assert.equal(result.joined, true)
     assert.equal(result.game.status, "playing")
     assert.equal(result.game.rated, true)
+})
+
+test("the clock is frozen until the first move is played", () => {
+    const host = ratedPlayer(910, "Host", "blitz", 1200)
+    const guest = ratedPlayer(911, "Guest", "blitz", 1200)
+    const game = createGame({
+        user: host,
+        timeControl: "blitz",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    joinGame(game.id, guest)
+
+    assert.equal(game.status, "playing")
+    assert.equal(game.timeLeft.white, 300)
+    assert.equal(game.turnStartedAt, null)
+    assert.ok(game.firstMoveDeadline > Date.now())
+
+    const move = getLegalMoves(game.board, "white")[0]
+    const result = makeMove(game, host, move.path)
+
+    assert.equal(result.error, undefined)
+    assert.equal(game.turnStartedAt !== null, true)
+    assert.equal(game.firstMoveDeadline, null)
+    assert.equal(game.timeLeft.white, 300)
+})
+
+test("an unused first-move window starts the clock at the deadline", () => {
+    const host = ratedPlayer(920, "Host", "rapid", 1200)
+    const guest = ratedPlayer(921, "Guest", "rapid", 1200)
+    const game = createGame({
+        user: host,
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    joinGame(game.id, guest)
+
+    const deadline = Date.now() - 1
+    game.firstMoveDeadline = deadline
+
+    const { started } = tickClocks()
+
+    assert.equal(started.includes(game), true)
+    assert.equal(game.firstMoveDeadline, null)
+    assert.equal(game.turnStartedAt, deadline)
 })
 
 test("a waiting ranked table is not matched with its own creator", () => {

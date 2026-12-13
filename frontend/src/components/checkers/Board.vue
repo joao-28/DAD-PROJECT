@@ -17,6 +17,7 @@ import {
 import { chooseBotMove } from '@/lib/bot'
 import { useThemeStore } from '@/stores/theme'
 import { usePreferencesStore } from '@/stores/preferences'
+import { toast } from 'vue-sonner'
 import {
   playMoveSound,
   playCaptureSound,
@@ -332,6 +333,10 @@ const timeLeft = ref({
 
 let clockId = null
 
+// Like Lichess, a local game does not spend clock time before the first move.
+let clockStarted = false
+const lowTimeWarned = { white: false, black: false }
+
 const formatClock = (color) => {
   const seconds = timeLeft.value[color]
 
@@ -357,12 +362,21 @@ const tickClock = () => {
     return
   }
 
+  if (!clockStarted) return
+
   const turn = currentTurn.value
   const remaining = timeLeft.value[turn]
 
   if (remaining === null || remaining === undefined) return
 
   timeLeft.value[turn] = remaining - 1
+
+  if (timeLeft.value[turn] > 20) {
+    lowTimeWarned[turn] = false
+  } else if (timeLeft.value[turn] > 0 && !lowTimeWarned[turn]) {
+    lowTimeWarned[turn] = true
+    toast.warning(`Restam 20 segundos às ${colorLabel(turn)}.`)
+  }
 
   if (timeLeft.value[turn] <= 0) {
     timeLeft.value[turn] = 0
@@ -384,6 +398,8 @@ onUnmounted(() => {
 
 const finishMove = (nextBoard, move) => {
   if (isNetwork.value || winner.value || drawReason.value) return
+
+  clockStarted = true
 
   const mover = currentTurn.value
   const nextTurn = otherColor(mover)
