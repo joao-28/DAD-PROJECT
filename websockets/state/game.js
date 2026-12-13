@@ -326,7 +326,7 @@ export const removeWaitingRankedGamesFor = (userID) => {
     return removed
 }
 
-export const joinGame = (gameID, user) => {
+export const joinGame = (gameID, user, { allowPrivate = false } = {}) => {
     const game = getGame(gameID)
 
     if (!game) {
@@ -339,6 +339,12 @@ export const joinGame = (gameID, user) => {
 
     if (isPlayer(game, user)) {
         return { game, rejoined: true }
+    }
+
+    // Private tables are only reachable through their code, never by the URL
+    // that carries the game id.
+    if (game.private && !allowPrivate) {
+        return { error: "private_game" }
     }
 
     if (game.status !== "waiting") {
@@ -394,7 +400,7 @@ export const joinGameByCode = (code, user) => {
         return { error: "code_not_found" }
     }
 
-    return joinGame(game.id, user)
+    return joinGame(game.id, user, { allowPrivate: true })
 }
 
 export const cancelGame = (gameID, user) => {

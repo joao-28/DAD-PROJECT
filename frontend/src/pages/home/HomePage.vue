@@ -48,7 +48,7 @@ const ranking = [
         </div>
       </div>
       <div class="flex-[0_1_440px]">
-        <Board />
+        <Board status-box />
       </div>
     </section>
 

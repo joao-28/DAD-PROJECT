@@ -254,7 +254,14 @@ export const handleGameEvents = (io, socket) => {
         const result = joinGame(gameID, user)
 
         if (result.error) {
-            fail(socket, ack, result.error, "Não foi possível entrar na partida.")
+            fail(
+                socket,
+                ack,
+                result.error,
+                result.error === "private_game"
+                    ? "Esta sala é privada. Entra com o código da sala."
+                    : "Não foi possível entrar na partida.",
+            )
 
             return
         }

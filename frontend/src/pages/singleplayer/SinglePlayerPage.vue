@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
+import MoveHistory from '@/components/checkers/MoveHistory.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import redFlagIcon from '@/assets/red-flag-waving.svg'
@@ -51,6 +53,7 @@ const customMinutes = ref(10)
 const customIncrement = ref(0)
 const gameStarted = ref(false)
 const boardRef = ref(null)
+const resignOpen = ref(false)
 
 const selectedPreset = computed(() =>
   presets.find((item) => item.id === preset.value),
@@ -64,9 +67,15 @@ const randomColor = computed(() => colorChoice.value === 'random')
 
 const colorLabel = (color) => (color === 'white' ? 'Brancas' : 'Pretas')
 
-const opponentColor = computed(() =>
-  playerColor.value === 'white' ? 'black' : 'white',
-)
+const otherColor = (color) => (color === 'white' ? 'black' : 'white')
+
+const bottomColor = computed(() => {
+  if (mode.value === 'local') return boardRef.value?.turn ?? 'white'
+
+  return playerColor.value ?? 'white'
+})
+
+const topColor = computed(() => otherColor(bottomColor.value))
 
 const matchTitle = computed(() =>
   mode.value === 'local' ? 'Treino · 2 Jogadores' : 'Treino · Bot',
@@ -80,14 +89,14 @@ const matchDetails = computed(() =>
 
 const topName = computed(() =>
   mode.value === 'local'
-    ? `Jogador · ${colorLabel(opponentColor.value)}`
+    ? `Jogador · ${colorLabel(topColor.value)}`
     : `Bot · ${selectedDifficulty.value?.label ?? ''}`,
 )
 
 const bottomName = computed(() =>
   mode.value === 'local'
-    ? `Jogador · ${colorLabel(playerColor.value)}`
-    : `Tu · ${colorLabel(playerColor.value)}`,
+    ? `Jogador · ${colorLabel(bottomColor.value)}`
+    : `Tu · ${colorLabel(bottomColor.value)}`,
 )
 
 const matchRows = computed(() => {
@@ -167,8 +176,11 @@ const backToSetup = () => {
 }
 
 const resignGame = () => {
-  if (!window.confirm('Desistir desta partida?')) return
+  resignOpen.value = true
+}
 
+const confirmResign = () => {
+  resignOpen.value = false
   boardRef.value?.resign()
 }
 
@@ -388,6 +400,7 @@ const swatchStyle = (id) =>
         <PlayerBar
           :name="topName"
           :guest="!authStore.isLoggedIn"
+          :admin="authStore.currentUser?.role === 'admin'"
           :show-avatar="mode !== 'bot'"
         />
         <Board
@@ -396,15 +409,18 @@ const swatchStyle = (id) =>
           :mode="mode"
           :difficulty="difficulty"
           :time-control="timeControl"
-          show-history
+          status-box
           class="!my-1"
         />
         <PlayerBar
           :name="bottomName"
           :guest="!authStore.isLoggedIn"
+          :admin="authStore.currentUser?.role === 'admin'"
           :photo="authStore.currentUser?.photo_url ?? null"
         />
       </template>
+
+      <MoveHistory :history="boardRef?.history ?? []" />
 
       <InfoCard title="Configuração" :rows="matchRows" />
 
@@ -424,5 +440,11 @@ const swatchStyle = (id) =>
         </Button>
       </div>
     </MatchLayout>
+
+    <ConfirmDialog
+      :open="resignOpen"
+      @confirm="confirmResign"
+      @cancel="resignOpen = false"
+    />
   </div>
 </template>

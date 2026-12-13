@@ -5,7 +5,7 @@ import { ChevronDown } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
-import { PLAYER_AVATAR, GUEST_AVATAR } from '@/lib/avatars'
+import { PLAYER_AVATAR, GUEST_AVATAR, ADMIN_AVATAR } from '@/lib/avatars'
 import logo from '@/assets/checkers-icon.png'
 
 const authStore = useAuthStore()
@@ -14,6 +14,8 @@ const playMenu = ref(null)
 const accountMenu = ref(null)
 const playOpen = ref(false)
 const accountOpen = ref(false)
+
+const isAdmin = computed(() => authStore.currentUser?.role === 'admin')
 
 const links = computed(() => {
   const items = [
@@ -120,17 +122,18 @@ const logout = () => {
         </RouterLink>
 
         <span
-          v-if="!authStore.isLoggedIn"
-          class="inline-flex items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-0.5 pr-2.5 text-xs font-semibold text-primary"
-          title="A jogar como anónimo"
+          v-if="!authStore.isLoggedIn || isAdmin"
+          class="inline-flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-xs font-semibold"
+          :class="isAdmin ? 'bg-red-100 text-red-700' : 'bg-secondary text-primary'"
+          :title="isAdmin ? 'Sessão de administrador' : 'A jogar como anónimo'"
         >
           <img
-            :src="GUEST_AVATAR"
+            :src="isAdmin ? ADMIN_AVATAR : GUEST_AVATAR"
             alt=""
             aria-hidden="true"
             class="size-6 rounded-full border border-white object-cover"
           />
-          Guest
+          {{ isAdmin ? 'Admin' : 'Guest' }}
         </span>
       </div>
 
@@ -199,7 +202,7 @@ const logout = () => {
             class="flex cursor-pointer list-none items-center gap-2 rounded-md border border-white/30 bg-[#3F6630] px-3 py-2 font-semibold text-white transition-colors hover:bg-[#355427] [&::-webkit-details-marker]:hidden"
           >
             <img
-              :src="authStore.currentUser?.photo_url ?? PLAYER_AVATAR"
+              :src="authStore.currentUser?.photo_url ?? (isAdmin ? ADMIN_AVATAR : PLAYER_AVATAR)"
               alt=""
               aria-hidden="true"
               class="size-7 shrink-0 rounded-full border border-white/60 object-cover"

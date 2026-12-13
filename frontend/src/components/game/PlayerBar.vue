@@ -8,10 +8,17 @@ const props = defineProps({
   time: { type: String, default: null },
   photo: { type: String, default: null },
   guest: { type: Boolean, default: false },
+  admin: { type: Boolean, default: false },
   showAvatar: { type: Boolean, default: true },
 })
 
-const avatar = computed(() => defaultAvatarFor({ guest: props.guest, photo: props.photo }))
+const avatar = computed(() =>
+  defaultAvatarFor({
+    guest: props.guest,
+    admin: props.admin,
+    photo: props.photo,
+  }),
+)
 </script>
 
 <template>

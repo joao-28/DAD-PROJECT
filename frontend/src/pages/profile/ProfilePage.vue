@@ -5,7 +5,7 @@ import axios from 'axios'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
-import { PLAYER_AVATAR } from '@/lib/avatars'
+import { PLAYER_AVATAR, ADMIN_AVATAR } from '@/lib/avatars'
 
 const apiBaseURL = inject('apiBaseURL')
 const authStore = useAuthStore()
@@ -31,7 +31,10 @@ const user = computed(() => authStore.currentUser)
 const ratings = computed(() => user.value?.ratings ?? {})
 
 const displayPhoto = computed(
-  () => previewUrl.value ?? user.value?.photo_url ?? PLAYER_AVATAR,
+  () =>
+    previewUrl.value ??
+    user.value?.photo_url ??
+    (user.value?.role === 'admin' ? ADMIN_AVATAR : PLAYER_AVATAR),
 )
 
 const sync = () => {

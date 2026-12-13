@@ -13,11 +13,15 @@ import {
 import {
   getSquareNumber,
   createMoveRecord,
-  formatMove,
 } from '@/lib/moveHistory'
 import { chooseBotMove } from '@/lib/bot'
 import { useThemeStore } from '@/stores/theme'
 import { usePreferencesStore } from '@/stores/preferences'
+import {
+  playMoveSound,
+  playCaptureSound,
+  playPromotionSound,
+} from '@/lib/sounds'
 import crownIcon from '@/assets/king-crown.svg'
 
 const props = defineProps({
@@ -46,15 +50,15 @@ const props = defineProps({
     type: Object,
     default: null,
   },
-  // Casual and home boards keep the original single-column layout. Training
-  // enables the move history explicitly.
-  showHistory: {
-    type: Boolean,
-    default: false,
-  },
+  // Casual and home boards show the turn as a rounded box; the plain text is
+  // kept for contexts that need the original look.
   showStatus: {
     type: Boolean,
     default: true,
+  },
+  statusBox: {
+    type: Boolean,
+    default: false,
   },
 })
 
@@ -99,7 +103,6 @@ const twentyMoveCounts = ref({
   black: 0,
 })
 const moveHistory = ref([])
-const historyElement = ref(null)
 
 const activeHistory = computed(() => {
   const history = props.networkState
@@ -108,17 +111,6 @@ const activeHistory = computed(() => {
 
   return Array.isArray(history) ? history : []
 })
-
-const moveRows = computed(() =>
-  Array.from(
-    { length: Math.ceil(activeHistory.value.length / 2) },
-    (_, index) => ({
-      number: index + 1,
-      white: activeHistory.value[index * 2],
-      black: activeHistory.value[index * 2 + 1] ?? null,
-    }),
-  ),
-)
 
 const positionCounts = new Map([
   [getPositionKey(board.value, currentTurn.value), 1],
@@ -187,6 +179,20 @@ const otherColor = (color) => {
 
 const colorLabel = (color) => (color === 'white' ? 'brancas' : 'pretas')
 
+const playMoveFeedback = ({ captured = [], promoted = false }) => {
+  if (promoted) {
+    playPromotionSound()
+    return
+  }
+
+  if (Array.isArray(captured) && captured.length > 0) {
+    playCaptureSound()
+    return
+  }
+
+  playMoveSound()
+}
+
 const isLocal = computed(() => props.mode === 'local')
 const isNetwork = computed(() => Boolean(props.networkState))
 
@@ -196,6 +202,12 @@ const activeBoard = computed(() =>
 
 const activeTurn = computed(() =>
   isNetwork.value ? props.networkState.turn : currentTurn.value,
+)
+
+// In local two-player games the board follows whoever is about to move, so the
+// active player is always shown at the bottom.
+const orientation = computed(() =>
+  isLocal.value ? activeTurn.value : props.playerColor,
 )
 
 const isPlayerTurn = computed(() => {
@@ -211,6 +223,22 @@ const isPlayerTurn = computed(() => {
   if (winner.value || drawReason.value) return false
 
   return isLocal.value || currentTurn.value === props.playerColor
+})
+
+const statusActive = computed(() => {
+  if (winner.value || drawReason.value) return false
+
+  if (isNetwork.value) {
+    return (
+      !props.readOnly &&
+      props.networkState.status === 'playing' &&
+      props.networkState.turn === props.playerColor
+    )
+  }
+
+  if (isLocal.value) return true
+
+  return currentTurn.value === props.playerColor
 })
 
 const gameStatus = computed(() => {
@@ -396,6 +424,11 @@ const finishMove = (nextBoard, move) => {
   const fromBoard = board.value
   const from = move?.from ?? move?.path?.[0] ?? null
   const piece = from ? (fromBoard[from.row]?.[from.col] ?? null) : null
+  const to = move?.to ?? move?.path?.at(-1) ?? null
+  const landed = to ? (nextBoard[to.row]?.[to.col] ?? null) : null
+  const promoted = Boolean(piece && landed && !piece.king && landed.king)
+
+  playMoveFeedback({ captured: move?.captured, promoted })
 
   animateMove({
     fromBoard,
@@ -417,7 +450,7 @@ const finishMove = (nextBoard, move) => {
 const displayOrder = computed(() => {
   const indexes = [0, 1, 2, 3, 4, 5, 6, 7]
 
-  return props.playerColor === 'black'
+  return orientation.value === 'black'
     ? indexes.reverse()
     : indexes
 })
@@ -481,7 +514,7 @@ const displayBoard = computed(() => {
 })
 
 const displayedIndex = (value) =>
-  props.playerColor === 'black' ? 7 - value : value
+  orientation.value === 'black' ? 7 - value : value
 
 const movingStyle = computed(() => {
   const current = animation.value
@@ -585,17 +618,6 @@ const selectPiece = (row, col) => {
   selectedPath.value = canMove ? [{ row, col }] : []
 }
 
-watch(
-  () => activeHistory.value.length,
-  () => {
-    const element = historyElement.value
-
-    if (element) {
-      element.scrollTop = element.scrollHeight
-    }
-  },
-  { flush: 'post' },
-)
 watch(
   [currentTurn, isNetwork, () => props.mode, () => props.readOnly],
   ([turn]) => {
@@ -725,11 +747,20 @@ watch(
       return
     }
 
+    const piece = fromBoard[path[0].row]?.[path[0].col] ?? null
+    const destination = path.at(-1)
+    const landed = destination
+      ? (props.networkState?.board?.[destination.row]?.[destination.col] ?? null)
+      : null
+    const promoted = Boolean(piece && landed && !piece.king && landed.king)
+
+    playMoveFeedback({ captured: lastMove?.captured, promoted })
+
     animateMove({
       fromBoard,
       path,
       captured: lastMove?.captured ?? [],
-      piece: fromBoard[path[0].row]?.[path[0].col] ?? null,
+      piece,
       onDone: () => {
         lastNetworkBoard = props.networkState?.board ?? lastNetworkBoard
         selectedPath.value = []
@@ -751,7 +782,7 @@ const resign = () => {
   stopClock()
 }
 
-defineExpose({ resign, isGameOver })
+defineExpose({ resign, isGameOver, history: activeHistory, turn: activeTurn, status: gameStatus })
 </script>
 
 <template>
@@ -780,116 +811,99 @@ defineExpose({ resign, isGameOver })
       Pretas · {{ formatClock('black') }}
     </span>
   </div>
-  <p v-if="showStatus" class="text-center font-semibold" aria-live="polite">
-    {{ gameStatus }}
-  </p>
+  <div v-if="showStatus" class="mb-2 flex justify-center">
+    <p
+      v-if="statusBox"
+      class="inline-flex items-center gap-2 rounded-full border px-5 py-2 text-sm font-bold shadow-sm transition-colors"
+      :class="
+        statusActive
+          ? 'border-[#A9C98A] bg-[#F0F8E8] text-[#2F4A22]'
+          : 'border-border bg-card text-muted-foreground'
+      "
+      aria-live="polite"
+    >
+      <span
+        class="size-2 rounded-full"
+        :class="statusActive ? 'bg-[#4F7A35]' : 'bg-gray-300'"
+        aria-hidden="true"
+      />
+      {{ gameStatus }}
+    </p>
+    <p v-else class="text-center font-semibold" aria-live="polite">
+      {{ gameStatus }}
+    </p>
+  </div>
 
   <p v-if="forca.active" class="text-center text-sm text-gray-600">
     Forçada —
     {{ forca.side === 'white' ? 'Brancas' : 'Pretas' }}:
     {{ forca.moves }}/12
   </p>
-  <div class="game-layout" :class="{ 'game-layout--solo': !showHistory }">
-    <div class="board">
-      <div v-for="rowIndex in displayOrder" :key="rowIndex" class="board-row">
-        <button
-          v-for="colIndex in displayOrder"
-          :key="colIndex"
-          type="button"
-          class="cell"
-          :class="{
-            'dark-square': (rowIndex + colIndex) % 2 === 0,
-            'light-square': (rowIndex + colIndex) % 2 !== 0,
-            selected: isSelected(rowIndex, colIndex),
-            'possible-move': isAvailableMove(rowIndex, colIndex),
-          }"
-          :style="cellStyle(rowIndex, colIndex)"
-          :aria-pressed="isSelected(rowIndex, colIndex)"
-          :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
-          @click="selectPiece(rowIndex, colIndex)"
-        >
-          <span
-            v-if="preferencesStore.squareNumbers && (rowIndex + colIndex) % 2 === 0"
-            class="square-number"
-          >
-            {{ getSquareNumber(rowIndex, colIndex) }}
-          </span>
-
-          <span
-            v-if="displayBoard[rowIndex][colIndex]"
-            class="piece"
-            :class="[
-              displayBoard[rowIndex][colIndex].color,
-              { 'must-capture': isRequiredCapturePiece(rowIndex, colIndex) },
-            ]"
-            :style="pieceStyle(displayBoard[rowIndex][colIndex])"
-          >
-            <img
-              v-if="displayBoard[rowIndex][colIndex].king && !pieceImage(displayBoard[rowIndex][colIndex])"
-              :src="crownIcon"
-              class="crown"
-              alt=""
-              draggable="false"
-            />
-          </span>
-        </button>
-      </div>
-
-      <span
-        v-if="animation"
-        class="moving-layer"
-        :style="movingStyle"
-        aria-hidden="true"
+  <div class="board">
+    <div v-for="rowIndex in displayOrder" :key="rowIndex" class="board-row">
+      <button
+        v-for="colIndex in displayOrder"
+        :key="colIndex"
+        type="button"
+        class="cell"
+        :class="{
+          'dark-square': (rowIndex + colIndex) % 2 === 0,
+          'light-square': (rowIndex + colIndex) % 2 !== 0,
+          selected: isSelected(rowIndex, colIndex),
+          'possible-move': isAvailableMove(rowIndex, colIndex),
+        }"
+        :style="cellStyle(rowIndex, colIndex)"
+        :aria-pressed="isSelected(rowIndex, colIndex)"
+        :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
+        @click="selectPiece(rowIndex, colIndex)"
       >
         <span
+          v-if="preferencesStore.squareNumbers && (rowIndex + colIndex) % 2 === 0"
+          class="square-number"
+        >
+          {{ getSquareNumber(rowIndex, colIndex) }}
+        </span>
+
+        <span
+          v-if="displayBoard[rowIndex][colIndex]"
           class="piece"
-          :class="animation.piece.color"
-          :style="pieceStyle(animation.piece)"
+          :class="[
+            displayBoard[rowIndex][colIndex].color,
+            { 'must-capture': isRequiredCapturePiece(rowIndex, colIndex) },
+          ]"
+          :style="pieceStyle(displayBoard[rowIndex][colIndex])"
         >
           <img
-            v-if="animation.piece.king && !pieceImage(animation.piece)"
+            v-if="displayBoard[rowIndex][colIndex].king && !pieceImage(displayBoard[rowIndex][colIndex])"
             :src="crownIcon"
             class="crown"
             alt=""
             draggable="false"
           />
         </span>
-      </span>
+      </button>
     </div>
 
-    <aside v-if="showHistory" class="move-history">
-      <h2 class="font-semibold">Jogadas</h2>
-
-      <p v-if="activeHistory.length === 0" class="text-sm text-gray-600">
-        As jogadas aparecem aqui quando a partida começar.
-      </p>
-
-      <div v-else ref="historyElement" class="history-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">N.º</th>
-              <th scope="col">Brancas</th>
-              <th scope="col">Pretas</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            <tr v-for="row in moveRows" :key="row.number">
-              <th scope="row">{{ row.number }}</th>
-
-              <td :class="{ 'latest-move': row.white.number === activeHistory.length }">
-                {{ formatMove(row.white) }}
-              </td>
-
-              <td :class="{ 'latest-move': row.black?.number === activeHistory.length }">
-                {{ row.black ? formatMove(row.black) : '—' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </aside>
+    <span
+      v-if="animation"
+      class="moving-layer"
+      :style="movingStyle"
+      aria-hidden="true"
+    >
+      <span
+        class="piece"
+        :class="animation.piece.color"
+        :style="pieceStyle(animation.piece)"
+      >
+        <img
+          v-if="animation.piece.king && !pieceImage(animation.piece)"
+          :src="crownIcon"
+          class="crown"
+          alt=""
+          draggable="false"
+        />
+      </span>
+    </span>
   </div>
 </template>
 
@@ -920,18 +934,6 @@ defineExpose({ resign, isGameOver })
   grid-template-columns: repeat(8, minmax(0, 1fr));
 }
 
-.game-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 560px) minmax(0, 240px);
-  gap: 24px;
-  justify-content: center;
-  align-items: start;
-}
-
-.game-layout--solo {
-  grid-template-columns: minmax(0, 560px);
-}
-
 .square-number {
   position: absolute;
   top: 3px;
@@ -940,43 +942,6 @@ defineExpose({ resign, isGameOver })
   font-weight: 600;
   color: #111827;
   pointer-events: none;
-}
-
-.move-history {
-  margin-top: 20px;
-  padding: 16px;
-  border: 1px solid #d1d5db;
-  border-radius: 8px;
-  background: white;
-}
-
-.history-scroll {
-  max-height: 520px;
-  overflow: auto;
-}
-
-.move-history table {
-  width: 100%;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-}
-
-.move-history th,
-.move-history td {
-  padding: 8px 6px;
-  border-bottom: 1px solid #e5e7eb;
-  text-align: center;
-}
-
-.latest-move {
-  background: #fef3c7;
-  font-weight: 600;
-}
-
-@media (max-width: 800px) {
-  .game-layout {
-    grid-template-columns: minmax(0, 560px);
-  }
 }
 
 .cell {

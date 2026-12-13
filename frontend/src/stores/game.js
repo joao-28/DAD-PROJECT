@@ -273,6 +273,16 @@ export const useGameStore = defineStore('game', () => {
       return true
     }
 
+    if (ack.error === 'private_game') {
+      lastError.value = {
+        code: ack.error,
+        message: 'Esta sala é privada. Entra com o código da sala.',
+      }
+      reset()
+
+      return false
+    }
+
     // A game that already started cannot be joined as a player: watch it.
     const spectatorAck = await emitWithAck('spectate', { gameId: id })
 
@@ -306,7 +316,13 @@ export const useGameStore = defineStore('game', () => {
     if (attempt !== operationVersion) return false
 
     if (!ack.ok) {
-      lastError.value = { code: ack.error, message: 'Não foi possível assistir à partida.' }
+      lastError.value = {
+        code: ack.error,
+        message:
+          ack.error === 'game_not_public'
+            ? 'Esta sala é privada. Entra com o código da sala.'
+            : 'Não foi possível assistir à partida.',
+      }
       reset()
 
       return false

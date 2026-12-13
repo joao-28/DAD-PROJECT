@@ -12,6 +12,8 @@ import { useSocketStore } from '@/stores/socket'
 import { useAuthStore } from '@/stores/auth'
 import { useAPIStore } from '@/stores/api'
 import GameReplay from '@/components/checkers/GameReplay.vue'
+import MoveHistory from '@/components/checkers/MoveHistory.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import handshakeIcon from '@/assets/handshake.svg'
 import redFlagIcon from '@/assets/red-flag-waving.svg'
 
@@ -28,6 +30,7 @@ let clockId = null
 
 const game = computed(() => gameStore.game)
 const reviewing = ref(false)
+const resignOpen = ref(false)
 
 watch(
   [() => game.value?.id, () => game.value?.status],
@@ -55,6 +58,15 @@ const playerName = (color) => {
 }
 
 const playerGuest = (color) => Boolean(gameStore.playerAt(color)?.guest)
+
+const playerAdmin = (color) => {
+  const player = gameStore.playerAt(color)
+
+  return (
+    String(player?.id ?? '') === gameStore.myID &&
+    authStore.currentUser?.role === 'admin'
+  )
+}
 
 const playerPhoto = (color) => {
   const player = gameStore.playerAt(color)
@@ -296,8 +308,12 @@ const onMove = (path) => {
   gameStore.makeMove(path)
 }
 
-const resign = async () => {
-  if (!window.confirm('Desistir desta partida?')) return
+const resign = () => {
+  resignOpen.value = true
+}
+
+const confirmResign = async () => {
+  resignOpen.value = false
 
   const ack = await gameStore.resign()
 
@@ -353,7 +369,7 @@ const enter = async () => {
 
   loading.value = false
 
-  if (!ok) {
+  if (!ok && !gameStore.lastError?.message) {
     toast.error('Não foi possível entrar na partida.')
   }
 }
@@ -416,7 +432,7 @@ watch(
   >
     <p class="text-lg font-bold">Partida indisponível</p>
     <p class="mt-2 text-sm text-muted-foreground">
-      Pode já ter terminado ou o servidor de jogo está inacessível.
+      {{ gameStore.lastError?.message ?? 'Pode já ter terminado ou o servidor de jogo está inacessível.' }}
     </p>
     <Button class="mt-6" @click="backToLobby">Voltar ao lobby</Button>
   </div>
@@ -427,6 +443,7 @@ watch(
     :name="playerName(topColor)"
     :time="reviewing ? null : topTime"
     :guest="playerGuest(topColor)"
+    :admin="playerAdmin(topColor)"
     :photo="playerPhoto(topColor)"
   />
 
@@ -470,6 +487,7 @@ watch(
     :name="playerName(bottomColor)"
     :time="reviewing ? null : bottomTime"
     :guest="playerGuest(bottomColor)"
+    :admin="playerAdmin(bottomColor)"
     :photo="playerPhoto(bottomColor)"
   />
 </template>
@@ -481,20 +499,12 @@ watch(
         class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-center text-sm font-semibold text-[#2F4A22]"
       >
         {{ statusMessage }}
-        <template v-if="!isRanked">
-          <template v-if="game.joinCode">
-            <span class="mt-2 block">
-              Código da sala:
-              <strong class="tracking-widest">{{ game.joinCode }}</strong>
-            </span>
-            <Button size="sm" variant="outline" class="mt-2 border-foreground" @click="copyCode">
-              Copiar código
-            </Button>
-          </template>
-          <template v-else>
-            Partilha o endereço desta página com o teu adversário.
-          </template>
-        </template>
+        <span
+          v-if="!isRanked && !game.joinCode"
+          class="mt-2 block text-sm font-normal"
+        >
+          Partilha o endereço desta página com o teu adversário.
+        </span>
       </div>
 
       <div
@@ -545,6 +555,24 @@ watch(
       </div>
     </template>
 
+    <MoveHistory :history="game.history ?? []" />
+
+    <div
+      v-if="isPlayer && game.joinCode"
+      class="rounded-xl border border-dashed bg-card p-4 text-sm"
+    >
+      <p class="font-semibold">Código da sala</p>
+      <div class="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <strong class="text-lg tracking-widest">{{ game.joinCode }}</strong>
+        <Button size="sm" variant="outline" class="border-foreground" @click="copyCode">
+          Copiar código
+        </Button>
+      </div>
+      <p class="mt-1 text-xs text-muted-foreground">
+        Continua visível enquanto a sala existir.
+      </p>
+    </div>
+
     <InfoCard title="Partida" :rows="moveRows" />
 
     <div class="flex flex-wrap gap-3">
@@ -571,13 +599,13 @@ watch(
         </Button>
       </template>
       <Button
-          v-if="game.status === 'finished'"
-          size="lg"
-          variant="outline"
-          :disabled="!Array.isArray(game.history)"
-          @click="reviewing = !reviewing"
->
-          {{ reviewing ? 'Voltar ao resultado' : 'Rever o jogo' }}
+        v-if="game.status === 'finished'"
+        size="lg"
+        variant="outline"
+        :disabled="!Array.isArray(game.history)"
+        @click="reviewing = !reviewing"
+      >
+        {{ reviewing ? 'Voltar ao resultado' : 'Rever o jogo' }}
       </Button>
       <Button
         v-if="game.status === 'finished' || !isPlayer"
@@ -588,4 +616,10 @@ watch(
       </Button>
     </div>
   </MatchLayout>
+
+  <ConfirmDialog
+    :open="resignOpen"
+    @confirm="confirmResign"
+    @cancel="resignOpen = false"
+  />
 </template>

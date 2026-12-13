@@ -152,7 +152,12 @@ test("private casual tables are hidden from the lobby and joinable by code", () 
         false,
     )
 
-    const result = joinGameByCode(game.joinCode.toLowerCase(), player(601, "Guest"))
+    const stranger = player(601, "Guest")
+
+    // The room id is not enough: the URL must not leak the private table.
+    assert.equal(joinGame(game.id, stranger).error, "private_game")
+
+    const result = joinGameByCode(game.joinCode.toLowerCase(), stranger)
 
     assert.equal(result.joined, true)
     assert.equal(result.game.status, "playing")
