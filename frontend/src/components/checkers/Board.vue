@@ -10,6 +10,11 @@ import {
   createForcaState,
   updateForcaState
 } from '@/lib/gamelogic'
+import {
+  getSquareNumber,
+  createMoveRecord,
+  formatMove,
+} from '@/lib/moveHistory'
 import { chooseBotMove } from '@/lib/bot'
 import { useThemeStore } from '@/stores/theme'
 import crownIcon from '@/assets/king-crown.svg'
@@ -18,6 +23,10 @@ const props = defineProps({
   playerColor: {
     type: String,
     default: 'white',
+  },
+  readOnly: {
+    type: Boolean,
+    default: false,
   },
   mode: {
     type: String,
@@ -77,6 +86,27 @@ const twentyMoveCounts = ref({
   white: 0,
   black: 0,
 })
+const moveHistory = ref([])
+const historyElement = ref(null)
+
+const activeHistory = computed(() => {
+  const history = props.networkState
+    ? props.networkState.history
+    : moveHistory.value
+
+  return Array.isArray(history) ? history : []
+})
+
+const moveRows = computed(() =>
+  Array.from(
+    { length: Math.ceil(activeHistory.value.length / 2) },
+    (_, index) => ({
+      number: index + 1,
+      white: activeHistory.value[index * 2],
+      black: activeHistory.value[index * 2 + 1] ?? null,
+    }),
+  ),
+)
 
 const positionCounts = new Map([
   [getPositionKey(board.value, currentTurn.value), 1],
@@ -158,7 +188,7 @@ const activeTurn = computed(() =>
 
 const isPlayerTurn = computed(() => {
   if (animation.value) return false
-
+  if (props.readOnly) return false
   if (isNetwork.value) {
     return (
       props.networkState.status === 'playing' &&
@@ -181,12 +211,16 @@ const gameStatus = computed(() => {
       if (state.result === 'draw') {
         return drawStatus(state.resultReason)
       }
-
+      if (props.readOnly) {
+         return `As ${colorLabel(state.winner)} ganharam!`
+      }
       return state.winner === props.playerColor
         ? 'Ganhaste!'
         : 'Perdeste.'
     }
-
+    if (props.readOnly) {
+       return `Vez das ${colorLabel(state.turn)}.`
+    }
     return state.turn === props.playerColor
       ? 'A tua vez.'
       : 'Vez do oponente…'
@@ -309,16 +343,20 @@ onUnmounted(() => {
 })
 
 const finishMove = (nextBoard, move) => {
+  if (isNetwork.value || winner.value || drawReason.value) return
+
   const mover = currentTurn.value
   const nextTurn = otherColor(mover)
 
-  if (hasClock.value) {
-    const increment = Number(props.timeControl.increment ?? 0)
-
-    if (increment > 0) {
-      timeLeft.value[mover] = (timeLeft.value[mover] ?? 0) + increment
-    }
-  }
+  moveHistory.value.push(
+    createMoveRecord(
+      board.value,
+      nextBoard,
+      mover,
+      move,
+      moveHistory.value.length + 1,
+    ),
+  )
 
   twentyMoveCounts.value = updateTwentyMoveCounts(
     board.value,
@@ -332,6 +370,14 @@ const finishMove = (nextBoard, move) => {
     mover,
     forca.value,
   )
+
+  if (hasClock.value) {
+    const increment = Number(props.timeControl?.increment ?? 0)
+
+    if (Number.isFinite(increment) && increment > 0) {
+      timeLeft.value[mover] += Math.floor(increment)
+    }
+  }
 
   // Keep the old board visible while the overlay piece jumps along the path;
   // the authoritative state is committed when the animation ends.
@@ -349,9 +395,7 @@ const finishMove = (nextBoard, move) => {
       selectedPath.value = []
 
       const key = getPositionKey(nextBoard, nextTurn)
-      const occurrences = positionCounts.get(key) ?? 0
-
-      positionCounts.set(key, occurrences + 1)
+      positionCounts.set(key, (positionCounts.get(key) ?? 0) + 1)
 
       currentTurn.value = nextTurn
     },
@@ -469,6 +513,7 @@ const isAvailableMove = (row, col) => {
 
 const selectPiece = (row, col) => {
   if (!isPlayerTurn.value) return
+
   const nextIndex = selectedPath.value.length
 
   const matchingMoves = availableMoves.value.filter((move) =>
@@ -479,41 +524,35 @@ const selectPiece = (row, col) => {
   if (matchingMoves.length > 0) {
     const nextPath = [...selectedPath.value, { row, col }]
 
-    const isComplete = matchingMoves.some(
+    const completedMove = matchingMoves.find(
       (move) => move.path.length === nextPath.length,
     )
 
-    if (isComplete) {
-      if (isNetwork.value) {
-        // The server is authoritative: send the full path and wait for the
-        // resulting `game-change` event to update the board.
-        emit('move', nextPath)
-        selectedPath.value = []
-        return
-      }
-
-      // Só aplica a jogada quando o percurso estiver completo.
-      const nextBoard = applyMove(
-        board.value,
-        currentTurn.value,
-        nextPath,
-      )
-
-      if (nextBoard) {
-        const completeMove = matchingMoves.find(
-          (move) => move.path.length === nextPath.length,
-        )
-
-        finishMove(nextBoard, completeMove)
-      }
-    } else {
+    if (!completedMove) {
       selectedPath.value = nextPath
+      return
+    }
+
+    if (isNetwork.value) {
+      emit('move', nextPath)
+      selectedPath.value = []
+      return
+    }
+
+    const nextBoard = applyMove(
+      board.value,
+      currentTurn.value,
+      nextPath,
+    )
+
+    if (nextBoard) {
+      finishMove(nextBoard, completedMove)
     }
 
     return
   }
 
-  // Depois do primeiro salto, é obrigatório continuar a captura.
+  // Depois do primeiro salto, esta peça tem de continuar.
   if (selectedPath.value.length > 1) return
 
   const piece = activeBoard.value[row][col]
@@ -535,10 +574,24 @@ const selectPiece = (row, col) => {
 }
 
 watch(
-  currentTurn,
-  (turn) => {
+  () => activeHistory.value.length,
+  () => {
+    const element = historyElement.value
+
+    if (element) {
+      element.scrollTop = element.scrollHeight
+    }
+  },
+  { flush: 'post' },
+)
+watch(
+  [currentTurn, isNetwork, () => props.mode, () => props.readOnly],
+  ([turn]) => {
     // Network games are validated and advanced by the WebSocket server.
-    if (isNetwork.value) return
+    if (isNetwork.value || props.readOnly) {
+      stopClock()
+      return
+    }
 
     if (winner.value || drawReason.value) return
 
@@ -577,11 +630,15 @@ watch(
     if (isLocal.value || turn === props.playerColor) return
 
     const timer = setTimeout(() => {
-      if (
+      if
+      (
+        isNetwork.value ||
+        props.readOnly ||
         winner.value ||
         drawReason.value ||
         currentTurn.value !== turn
-      ) return
+      )
+      return
 
       const move = chooseBotMove(board.value, turn, props.difficulty)
 
@@ -712,45 +769,46 @@ defineExpose({ resign, isGameOver })
     </span>
   </div>
   <p class="text-center font-semibold" aria-live="polite">
-     {{ gameStatus }}
+    {{ gameStatus }}
   </p>
-  <p v-if="forca.active" class="text-center text-sm text-muted-foreground">
+
+  <p v-if="forca.active" class="text-center text-sm text-gray-600">
     Forçada —
     {{ forca.side === 'white' ? 'Brancas' : 'Pretas' }}:
     {{ forca.moves }}/12
   </p>
-  <div class="board">
-    <div
-      v-for="rowIndex in displayOrder"
-      :key="rowIndex"
-      class="board-row"
-    >
-      <button
-        v-for="colIndex in displayOrder"
-        :key="colIndex"
-        type="button"
-        class="cell"
-        :class="{
-          'dark-square': (rowIndex + colIndex) % 2 === 0,
-          'light-square': (rowIndex + colIndex) % 2 !== 0,
-          selected: isSelected(rowIndex, colIndex),
-          'possible-move': isAvailableMove(rowIndex, colIndex),
-        }"
-        :style="cellStyle(rowIndex, colIndex)"
-        :aria-pressed="isSelected(rowIndex, colIndex)"
-        :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
-        @click="selectPiece(rowIndex, colIndex)"
-      >
-        <span
-          v-if="displayBoard[rowIndex][colIndex]"
+  <div class="game-layout">
+    <div class="board">
+      <div v-for="rowIndex in displayOrder" :key="rowIndex" class="board-row">
+        <button
+          v-for="colIndex in displayOrder"
+          :key="colIndex"
+          type="button"
+          class="cell"
+          :class="{
+            'dark-square': (rowIndex + colIndex) % 2 === 0,
+            'light-square': (rowIndex + colIndex) % 2 !== 0,
+            selected: isSelected(rowIndex, colIndex),
+            'possible-move': isAvailableMove(rowIndex, colIndex),
+          }"
+          :style="cellStyle(rowIndex, colIndex)"
+          :aria-pressed="isSelected(rowIndex, colIndex)"
+          :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
+          @click="selectPiece(rowIndex, colIndex)"
+        >
+          <span v-if="(rowIndex + colIndex) % 2 === 0" class="square-number">
+            {{ getSquareNumber(rowIndex, colIndex) }}
+          </span>
+
+          <span
+            v-if="displayBoard[rowIndex][colIndex]"
             class="piece"
-              :class="[
-                displayBoard[rowIndex][colIndex].color,
-                {
-                  'must-capture': isRequiredCapturePiece(rowIndex, colIndex),
-                },
-              ]"
-              :style="pieceStyle(displayBoard[rowIndex][colIndex])">
+            :class="[
+              displayBoard[rowIndex][colIndex].color,
+              { 'must-capture': isRequiredCapturePiece(rowIndex, colIndex) },
+            ]"
+            :style="pieceStyle(displayBoard[rowIndex][colIndex])"
+          >
             <img
               v-if="displayBoard[rowIndex][colIndex].king && !pieceImage(displayBoard[rowIndex][colIndex])"
               :src="crownIcon"
@@ -758,29 +816,65 @@ defineExpose({ resign, isGameOver })
               alt=""
               draggable="false"
             />
-        </span>
-      </button>
-    </div>
-    <span
-      v-if="animation"
-      class="moving-layer"
-      :style="movingStyle"
-      aria-hidden="true"
-    >
+          </span>
+        </button>
+      </div>
+
       <span
-        class="piece"
-        :class="animation.piece.color"
-        :style="pieceStyle(animation.piece)"
+        v-if="animation"
+        class="moving-layer"
+        :style="movingStyle"
+        aria-hidden="true"
       >
-        <img
-          v-if="animation.piece.king && !pieceImage(animation.piece)"
-          :src="crownIcon"
-          class="crown"
-          alt=""
-          draggable="false"
-        />
+        <span
+          class="piece"
+          :class="animation.piece.color"
+          :style="pieceStyle(animation.piece)"
+        >
+          <img
+            v-if="animation.piece.king && !pieceImage(animation.piece)"
+            :src="crownIcon"
+            class="crown"
+            alt=""
+            draggable="false"
+          />
+        </span>
       </span>
-    </span>
+    </div>
+
+    <aside class="move-history">
+      <h2 class="font-semibold">Jogadas</h2>
+
+      <p v-if="activeHistory.length === 0" class="text-sm text-gray-600">
+        As jogadas aparecem aqui quando a partida começar.
+      </p>
+
+      <div v-else ref="historyElement" class="history-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">N.º</th>
+              <th scope="col">Brancas</th>
+              <th scope="col">Pretas</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr v-for="row in moveRows" :key="row.number">
+              <th scope="row">{{ row.number }}</th>
+
+              <td :class="{ 'latest-move': row.white.number === activeHistory.length }">
+                {{ formatMove(row.white) }}
+              </td>
+
+              <td :class="{ 'latest-move': row.black?.number === activeHistory.length }">
+                {{ row.black ? formatMove(row.black) : '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </aside>
   </div>
 </template>
 
@@ -809,6 +903,61 @@ defineExpose({ resign, isGameOver })
 .board-row {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 240px);
+  gap: 24px;
+  justify-content: center;
+  align-items: start;
+}
+
+.square-number {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #111827;
+  pointer-events: none;
+}
+
+.move-history {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: white;
+}
+
+.history-scroll {
+  max-height: 520px;
+  overflow: auto;
+}
+
+.move-history table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.move-history th,
+.move-history td {
+  padding: 8px 6px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: center;
+}
+
+.latest-move {
+  background: #fef3c7;
+  font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .game-layout {
+    grid-template-columns: minmax(0, 560px);
+  }
 }
 
 .cell {

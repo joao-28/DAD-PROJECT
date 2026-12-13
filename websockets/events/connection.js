@@ -3,80 +3,110 @@ import {
     getUserCount,
     getUserSocketCount,
     removeUser,
-} from "../state/connection.js"
+} from '../state/connection.js'
 import {
     markUserConnected,
     markUserDisconnected,
     removeWaitingRankedGamesFor,
     serializeGame,
-} from "../state/game.js"
-import { resolveSocketIdentity } from "../auth.js"
+} from '../state/game.js'
+import { authenticateIdentity } from '../services/auth.js'
 
 const room = (gameID) => `game-${gameID}`
 
 const emitPresence = (io, games) => {
     for (const game of games) {
-        io.to(room(game.id)).emit("game-change", serializeGame(game))
+        io.to(room(game.id)).emit('game-change', serializeGame(game))
     }
 }
 
 export const handleConnectionEvents = (io, socket) => {
+    let identificationVersion = 0
+
+    const leaveGameRooms = () => {
+        for (const room of [...socket.rooms]) {
+            if (room.startsWith('game-')) socket.leave(room)
+        }
+    }
+
     /**
-     * Echo the received payload back to the sender.
+     * A player may have several tabs open, so the abandonment timer and the
+     * ranked queue cleanup only start when the last socket leaves.
      */
-    socket.on("echo", (message) => {
-        console.log(`[Echo] ${socket.id}: ${message}`)
-        socket.emit("echo", message)
-    })
-
-    socket.on("join", (payload = {}) => {
-        // Registered players are identified by the verified handshake token.
-        // The payload is only a display-name hint for guests.
-        const user = resolveSocketIdentity(socket, payload)
-        const added = addUser(socket, user)
-
-        if (added === null) {
-            socket.emit("game-error", {
-                code: "not_authenticated",
-                message: "É preciso uma identidade para entrar no lobby.",
-            })
-
-            return
-        }
-
-        console.log(`[Connection] ${added.name} joined the server`)
-        console.log(`[Connection] ${getUserCount()} users online`)
-
-        // The player may have reconnected inside the grace window: clear the
-        // abandonment flags before the opponent can claim.
-        emitPresence(io, markUserConnected(added.id))
-    })
-
-    socket.on("leave", () => {
+    const markGoneIfLastSocket = () => {
         const user = removeUser(socket.id)
 
-        if (user) {
-            console.log(`[Connection] ${user.name} left the server`)
+        if (user && getUserSocketCount(user.id) === 0) {
+            removeWaitingRankedGamesFor(user.id)
+            emitPresence(io, markUserDisconnected(user.id))
+            console.log(`[Connection] ${user.name} is offline`)
         }
 
-        console.log(`[Connection] ${getUserCount()} users online`)
+        return user
+    }
+
+    socket.on('echo', (message) => {
+        socket.emit('echo', message)
     })
 
-    socket.on("disconnect", (reason) => {
-        const user = removeUser(socket.id)
+    socket.on('join', async (payload = {}, ack) => {
+        const attempt = ++identificationVersion
 
-        console.log(`[Connection] Socket ${socket.id} disconnected: ${reason}`)
+        removeUser(socket.id)
+        leaveGameRooms()
 
-        if (user) {
-            // Another tab may still be open: only the last socket disconnecting
-            // starts the abandon timer.
-            if (getUserSocketCount(user.id) === 0) {
-                removeWaitingRankedGamesFor(user.id)
-                emitPresence(io, markUserDisconnected(user.id))
-                console.log(`[Connection] ${user.name} is offline`)
+        try {
+            const verified = await authenticateIdentity(payload)
+
+            if (attempt !== identificationVersion || socket.disconnected) {
+                if (typeof ack === 'function') ack({ ok: false, error: 'identification_superseded' })
+                return
             }
-        }
 
-        console.log(`[Connection] ${getUserCount()} users online`)
+            const user = addUser(socket, verified.identity)
+
+            if (user === null) {
+                const failure = {
+                    code: 'invalid_identity',
+                    message: 'Não foi possível identificar o jogador.',
+                }
+
+                socket.emit('game-error', failure)
+
+                if (typeof ack === 'function') ack({ ok: false, ...failure })
+                return
+            }
+
+            if (typeof ack === 'function') {
+                ack({ ok: true, identity: user, guestToken: verified.guestToken })
+            }
+
+            // Reconnecting inside the grace window cancels the abandonment.
+            emitPresence(io, markUserConnected(user.id))
+            console.log(`[Connection] ${user.name} identified; ${getUserCount()} users online`)
+        } catch (error) {
+            if (attempt !== identificationVersion || socket.disconnected) return
+
+            const failure = {
+                code: error.code || 'authentication_failed',
+                message: error.message || 'Não foi possível identificar o jogador.',
+            }
+
+            socket.emit('game-error', failure)
+
+            if (typeof ack === 'function') ack({ ok: false, error: failure.code, message: failure.message })
+        }
+    })
+
+    socket.on('leave', () => {
+        identificationVersion++
+        markGoneIfLastSocket()
+        leaveGameRooms()
+    })
+
+    socket.on('disconnect', (reason) => {
+        identificationVersion++
+        markGoneIfLastSocket()
+        console.log(`[Connection] Socket ${socket.id} disconnected: ${reason}`)
     })
 }

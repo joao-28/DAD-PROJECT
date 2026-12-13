@@ -6,20 +6,23 @@ export const useAPIStore = defineStore('api', () => {
   const API_BASE_URL = inject('apiBaseURL')
   const token = ref()
 
+  const clearToken = () => {
+    token.value = undefined
+    delete axios.defaults.headers.common['Authorization']
+  }
+
   const postLogin = async (credentials) => {
     const response = await axios.post(`${API_BASE_URL}/login`, credentials)
     token.value = response.data.token
     axios.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
   }
 
-  const clearSession = () => {
-    token.value = undefined
-    delete axios.defaults.headers.common['Authorization']
-  }
-
   const postLogout = async () => {
-    await axios.post(`${API_BASE_URL}/logout`)
-    clearSession()
+    try {
+      await axios.post(`${API_BASE_URL}/logout`)
+    } finally {
+      clearToken()
+    }
   }
 
   const postRegister = async (payload) => {
@@ -35,10 +38,10 @@ export const useAPIStore = defineStore('api', () => {
 
   return {
     token,
+    clearToken,
     postLogin,
     postLogout,
     postRegister,
     getAuthUser,
-    clearSession,
   }
 })

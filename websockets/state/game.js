@@ -486,21 +486,20 @@ export const makeMove = (game, user, path) => {
     )
 
     game.forca = updateForcaState(nextBoard, color, game.forca)
-    game.board = nextBoard
-    game.lastMove = {
-        color,
-        from: legalMove.from,
-        to: legalMove.to,
-        path: legalMove.path,
-        captured: legalMove.captured,
-    }
-    game.moves.push({
+
+    const record = {
         number: game.moves.length + 1,
         color,
-        path: legalMove.path,
-        captured: legalMove.captured,
+        from: { ...legalMove.from },
+        to: { ...legalMove.to },
+        path: legalMove.path.map((square) => ({ ...square })),
+        captured: legalMove.captured.map((square) => ({ ...square })),
         promoted,
-    })
+    }
+
+    game.board = nextBoard
+    game.lastMove = record
+    game.moves.push(record)
 
     game.turn = otherColor(color)
     game.turnStartedAt = game.timeLeft !== null ? Date.now() : null
@@ -761,6 +760,7 @@ export const serializeGame = (game) => {
         result: game.result,
         resultReason: game.resultReason,
         moves: game.moves.length,
+        history: game.moves,
         lastMove: game.lastMove,
         timeLeft: game.timeLeft,
         increment: game.increment,
