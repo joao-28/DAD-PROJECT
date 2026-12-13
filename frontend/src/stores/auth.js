@@ -1,10 +1,18 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useAPIStore } from './api'
 
 export const useAuthStore = defineStore('auth', () => {
   const apiStore = useAPIStore()
   const currentUser = ref(undefined)
+
+  watch(
+    () => apiStore.token,
+    (token) => {
+      if (!token) currentUser.value = undefined
+    },
+    { flush: 'sync' },
+  )
 
   const isLoggedIn = computed(() => { //computed means: a value that is derived from other reactive values and will automatically update when those values change
     return currentUser.value !== undefined
@@ -12,7 +20,9 @@ export const useAuthStore = defineStore('auth', () => {
 
   const login = async (credentials) => {
     await apiStore.postLogin(credentials)
+    const token = apiStore.token
     const response = await apiStore.getAuthUser()
+    if (!token || apiStore.token !== token) return undefined
     // API single resources are wrapped in Laravel's `data` envelope.
     const user = response.data.data ?? response.data
     currentUser.value = user

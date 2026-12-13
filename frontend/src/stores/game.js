@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useSocketStore } from './socket'
 
 export const TIME_CONTROLS = [
@@ -24,6 +24,7 @@ export const useGameStore = defineStore('game', () => {
   const spectating = ref(false)
   const lastError = ref(null)
   const initialized = ref(false)
+  let operationVersion = 0
 
   const myID = computed(() => String(socketStore.identity?.id ?? ''))
 
@@ -52,22 +53,48 @@ export const useGameStore = defineStore('game', () => {
     activeGameID.value !== null &&
     Number(state.id) === Number(activeGameID.value)
 
-  const waitForConnection = () =>
-    new Promise((resolve) => {
-      if (socket.connected) {
-        resolve()
-
-        return
-      }
-
-      socket.once('connect', resolve)
-    })
-
-  const emitWithAck = async (event, payload) => {
-    await waitForConnection()
+  const waitForConnection = () => {
+    if (socketStore.isOnline) return Promise.resolve(true)
 
     return new Promise((resolve) => {
-      socket.emit(event, payload, (ack) => resolve(ack ?? { ok: false }))
+      let stop = () => {}
+      const finish = (ready) => {
+        clearTimeout(timer)
+        stop()
+        resolve(ready)
+      }
+      const timer = setTimeout(() => finish(false), 10000)
+
+      stop = watch(
+        () => [socketStore.isOnline, socketStore.lastError],
+        ([ready, error]) => {
+          if (ready) finish(true)
+          else if (error) finish(false)
+        },
+        { flush: 'sync' },
+      )
+    })
+  }
+
+  const emitWithAck = async (event, payload) => {
+    const attempt = operationVersion
+    const ready = await waitForConnection()
+
+    if (attempt !== operationVersion) {
+      return { ok: false, error: 'request_superseded' }
+    }
+
+    if (!ready) {
+      return {
+        ok: false,
+        error: socketStore.lastError?.code ?? 'connection_timeout',
+      }
+    }
+
+    return new Promise((resolve) => {
+      socket.timeout(5000).emit(event, payload, (error, ack) => {
+        resolve(error ? { ok: false, error: 'request_timeout' } : ack ?? { ok: false })
+      })
     })
   }
 
@@ -76,20 +103,61 @@ export const useGameStore = defineStore('game', () => {
   }
 
   const reset = () => {
+    operationVersion++
     game.value = null
     activeGameID.value = null
     spectating.value = false
   }
 
   const rejoin = () => {
-    if (activeGameID.value === null) return
+    if (activeGameID.value === null || game.value === null) return
 
-    socket.emit(
+    const id = activeGameID.value
+    const attempt = operationVersion
+
+    socket.timeout(5000).emit(
       spectating.value ? 'spectate' : 'join-game',
-      { gameId: activeGameID.value },
-      () => {},
+      { gameId: id },
+      (error, ack) => {
+        if (attempt !== operationVersion || activeGameID.value !== id) return
+
+        if (error || !ack?.ok) {
+          reset()
+          lastError.value = {
+            code: ack?.error ?? 'rejoin_timeout',
+            message: 'Não foi possível recuperar a partida.',
+          }
+        }
+      },
     )
   }
+
+  let previousIdentityID = socketStore.identity?.id ?? null
+
+  watch(
+    () => socketStore.isOnline,
+    (ready, wasReady) => {
+      if (!ready) {
+        if (wasReady) operationVersion++
+        return
+      }
+
+      const id = String(socketStore.identity.id)
+
+      if (previousIdentityID !== null && previousIdentityID !== id) {
+        reset()
+        lastError.value = {
+          code: 'identity_changed',
+          message: 'A identidade mudou. Volta ao lobby para escolher uma partida.',
+        }
+      } else {
+        rejoin()
+      }
+
+      previousIdentityID = id
+    },
+    { flush: 'sync' },
+  )
 
   const init = () => {
     if (initialized.value) return
@@ -108,17 +176,17 @@ export const useGameStore = defineStore('game', () => {
       lastError.value = error
     })
 
-    // A dropped connection keeps the match alive on the server; rejoin the
-    // room so this client receives the authoritative state again.
-    socket.on('connect', rejoin)
   }
 
   const createGame = async ({ timeControl, preferredColor, isPublic = true }) => {
+    const attempt = operationVersion
     const ack = await emitWithAck('create-game', {
       timeControl,
       preferredColor,
       isPublic,
     })
+
+    if (attempt !== operationVersion) return null
 
     if (!ack.ok) {
       lastError.value = { code: ack.error, message: 'Não foi possível criar a partida.' }
@@ -137,8 +205,11 @@ export const useGameStore = defineStore('game', () => {
 
     reset()
     activeGameID.value = id
+    const attempt = operationVersion
 
     const ack = await emitWithAck('join-game', { gameId: id })
+
+    if (attempt !== operationVersion) return false
 
     if (ack.ok) {
       spectating.value = false
@@ -148,6 +219,8 @@ export const useGameStore = defineStore('game', () => {
 
     // A game that already started cannot be joined as a player: watch it.
     const spectatorAck = await emitWithAck('spectate', { gameId: id })
+
+    if (attempt !== operationVersion) return false
 
     if (spectatorAck.ok) {
       spectating.value = true
@@ -170,8 +243,11 @@ export const useGameStore = defineStore('game', () => {
     reset()
     activeGameID.value = id
     spectating.value = true
+    const attempt = operationVersion
 
     const ack = await emitWithAck('spectate', { gameId: id })
+
+    if (attempt !== operationVersion) return false
 
     if (!ack.ok) {
       lastError.value = { code: ack.error, message: 'Não foi possível assistir à partida.' }
@@ -184,7 +260,7 @@ export const useGameStore = defineStore('game', () => {
   }
 
   const makeMove = (path) => {
-    if (activeGameID.value === null) return
+    if (activeGameID.value === null || !socketStore.isOnline) return
 
     socket.emit('make-move', {
       gameId: activeGameID.value,
@@ -205,15 +281,16 @@ export const useGameStore = defineStore('game', () => {
     })
 
   const cancelGame = async () => {
+    const attempt = operationVersion
     const ack = await emitWithAck('cancel-game', { gameId: activeGameID.value })
 
-    if (ack.ok) reset()
+    if (ack.ok && attempt === operationVersion) reset()
 
     return ack
   }
 
   const leaveGame = () => {
-    if (activeGameID.value !== null) {
+    if (activeGameID.value !== null && socket.connected) {
       socket.emit('leave-game', { gameId: activeGameID.value })
     }
 

@@ -9,6 +9,7 @@ import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 import { timeControlLabel, useGameStore } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
+import GameReplay from '@/components/checkers/GameReplay.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,6 +21,14 @@ const now = ref(Date.now())
 let clockId = null
 
 const game = computed(() => gameStore.game)
+const reviewing = ref(false)
+
+watch(
+  [() => game.value?.id, () => game.value?.status],
+  () => {
+    reviewing.value = false
+  },
+)
 const myColor = computed(() => gameStore.myColor)
 const isPlayer = computed(() => myColor.value !== null)
 
@@ -287,16 +296,30 @@ watch(
 
   <MatchLayout v-else :title="title" :details="details">
     <template #board>
-      <PlayerBar :name="playerName(topColor)" :time="topTime" />
-      <Board
-        :player-color="bottomColor"
-        :network-state="game"
-        :read-only="!isPlayer"
-        class="!my-1"
-        @move="onMove"
-      />
-      <PlayerBar :name="playerName(bottomColor)" :time="bottomTime" />
-    </template>
+  <PlayerBar
+    :name="playerName(topColor)"
+    :time="reviewing ? null : topTime"
+  />
+
+  <GameReplay
+    v-if="reviewing"
+    :history="game.history"
+    :player-color="bottomColor"
+  />
+
+  <Board
+    v-else
+    :player-color="bottomColor"
+    :network-state="game"
+    :read-only="!isPlayer"
+    @move="onMove"
+  />
+
+  <PlayerBar
+    :name="playerName(bottomColor)"
+    :time="reviewing ? null : bottomTime"
+  />
+</template>
 
     <template #notice>
       <div
@@ -362,7 +385,15 @@ watch(
           Desistir
         </Button>
       </template>
-
+      <Button
+          v-if="game.status === 'finished'"
+          size="lg"
+          variant="outline"
+          :disabled="!Array.isArray(game.history)"
+          @click="reviewing = !reviewing"
+>
+          {{ reviewing ? 'Voltar ao resultado' : 'Rever o jogo' }}
+      </Button>
       <Button
         v-if="game.status === 'finished' || !isPlayer"
         size="lg"

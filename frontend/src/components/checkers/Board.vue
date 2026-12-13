@@ -60,13 +60,21 @@ const twentyMoveCounts = ref({
 const moveHistory = ref([])
 const historyElement = ref(null)
 
+const activeHistory = computed(() => {
+  const history = props.networkState
+    ? props.networkState.history
+    : moveHistory.value
+
+  return Array.isArray(history) ? history : []
+})
+
 const moveRows = computed(() =>
   Array.from(
-    { length: Math.ceil(moveHistory.value.length / 2) },
+    { length: Math.ceil(activeHistory.value.length / 2) },
     (_, index) => ({
       number: index + 1,
-      white: moveHistory.value[index * 2],
-      black: moveHistory.value[index * 2 + 1] ?? null,
+      white: activeHistory.value[index * 2],
+      black: activeHistory.value[index * 2 + 1] ?? null,
     }),
   ),
 )
@@ -429,7 +437,7 @@ const selectPiece = (row, col) => {
 }
 
 watch(
-  () => moveHistory.value.length,
+  () => activeHistory.value.length,
   () => {
     const element = historyElement.value
 
@@ -599,7 +607,7 @@ watch(
     <aside class="move-history">
       <h2 class="font-semibold">Jogadas</h2>
 
-      <p v-if="moveHistory.length === 0" class="text-sm text-gray-600">
+      <p v-if="activeHistory.length === 0" class="text-sm text-gray-600">
         As jogadas aparecem aqui quando a partida começar.
       </p>
 
@@ -617,11 +625,11 @@ watch(
             <tr v-for="row in moveRows" :key="row.number">
               <th scope="row">{{ row.number }}</th>
 
-              <td :class="{ 'latest-move': row.white.number === moveHistory.length }">
+              <td :class="{ 'latest-move': row.white.number === activeHistory.length }">
                 {{ formatMove(row.white) }}
               </td>
 
-              <td :class="{ 'latest-move': row.black?.number === moveHistory.length }">
+              <td :class="{ 'latest-move': row.black?.number === activeHistory.length }">
                 {{ row.black ? formatMove(row.black) : '—' }}
               </td>
             </tr>

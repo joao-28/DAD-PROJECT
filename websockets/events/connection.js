@@ -1,50 +1,63 @@
-import { addUser, getUserCount, removeUser } from "../state/connection.js"
+import { addUser, getUserCount, removeUser } from '../state/connection.js'
+import { authenticateIdentity } from '../services/auth.js'
 
 export const handleConnectionEvents = (io, socket) => {
-    /**
-     * Intermediate submission requirement R2.
-     * Echo the received payload back to the sender.
-     */
-    socket.on("echo", (message) => {
-        console.log(`[Echo] ${socket.id}: ${message}`)
-        socket.emit("echo", message)
-    })
+  let identificationVersion = 0
 
-    socket.on("join", (user) => {
-        const added = addUser(socket, user)
+  const leaveGameRooms = () => {
+    for (const room of [...socket.rooms]) {
+      if (room.startsWith('game-')) socket.leave(room)
+    }
+  }
 
-        if (added === null) {
-            socket.emit("game-error", {
-                code: "not_authenticated",
-                message: "É preciso uma identidade para entrar no lobby.",
-            })
+  socket.on('echo', (message) => {
+    socket.emit('echo', message)
+  })
 
-            return
-        }
+  socket.on('join', async (payload = {}, ack) => {
+    const attempt = ++identificationVersion
 
-        console.log(`[Connection] ${added.name} joined the server`)
-        console.log(`[Connection] ${getUserCount()} users online`)
-    })
+    removeUser(socket.id)
+    leaveGameRooms()
 
-    socket.on("leave", () => {
-        const user = removeUser(socket.id)
+    try {
+      const verified = await authenticateIdentity(payload)
 
-        if (user) {
-            console.log(`[Connection] ${user.name} left the server`)
-        }
+      if (attempt !== identificationVersion || socket.disconnected) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'identification_superseded' })
+        return
+      }
 
-        console.log(`[Connection] ${getUserCount()} users online`)
-    })
+      const user = addUser(socket, verified.identity)
 
-    socket.on("disconnect", (reason) => {
-        const user = removeUser(socket.id)
+      if (typeof ack === 'function') {
+        ack({ ok: true, identity: user, guestToken: verified.guestToken })
+      }
 
-        console.log(`[Connection] Socket ${socket.id} disconnected: ${reason}`)
+      console.log(`[Connection] ${user.name} identified; ${getUserCount()} users online`)
+    } catch (error) {
+      if (attempt !== identificationVersion || socket.disconnected) return
 
-        if (user) {
-            console.log(`[Connection] ${user.name} is offline`)
-        }
+      const failure = {
+        code: error.code || 'authentication_failed',
+        message: error.message || 'Não foi possível identificar o jogador.',
+      }
 
-        console.log(`[Connection] ${getUserCount()} users online`)
-    })
+      socket.emit('game-error', failure)
+
+      if (typeof ack === 'function') ack({ ok: false, error: failure.code, message: failure.message })
+    }
+  })
+
+  socket.on('leave', () => {
+    identificationVersion++
+    removeUser(socket.id)
+    leaveGameRooms()
+  })
+
+  socket.on('disconnect', (reason) => {
+    identificationVersion++
+    removeUser(socket.id)
+    console.log(`[Connection] Socket ${socket.id} disconnected: ${reason}`)
+  })
 }
