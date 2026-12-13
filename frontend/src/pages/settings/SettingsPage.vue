@@ -1,18 +1,24 @@
 <script setup>
-import { ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
+import ToggleSwitch from '@/components/ToggleSwitch.vue'
 import { useAuthStore } from '@/stores/auth'
+import { usePreferencesStore } from '@/stores/preferences'
 
 const authStore = useAuthStore()
+const preferencesStore = usePreferencesStore()
 
-const sound = ref(localStorage.getItem('damas.sound') !== 'off')
+const toggleSound = (value) => {
+  preferencesStore.setSound(value)
+  toast.success(value ? 'Som ativado' : 'Som desativado')
+}
 
-const toggleSound = () => {
-  sound.value = !sound.value
-  localStorage.setItem('damas.sound', sound.value ? 'on' : 'off')
-  toast.success(sound.value ? 'Som ativado' : 'Som desativado')
+const toggleSquareNumbers = (value) => {
+  preferencesStore.setSquareNumbers(value)
+  toast.success(
+    value ? 'Números das casas visíveis' : 'Números das casas ocultos',
+  )
 }
 
 const logout = () => {
@@ -66,12 +72,28 @@ const logout = () => {
 
         <div class="mt-3 flex items-center justify-between gap-4">
           <div>
+            <p class="font-semibold">Números das casas</p>
+            <p class="text-sm text-muted-foreground">
+              Mostra a numeração de 1 a 32 no tabuleiro.
+            </p>
+          </div>
+          <ToggleSwitch
+            :model-value="preferencesStore.squareNumbers"
+            label="Mostrar números das casas"
+            @update:model-value="toggleSquareNumbers"
+          />
+        </div>
+
+        <div class="mt-4 flex items-center justify-between gap-4 border-t pt-4">
+          <div>
             <p class="font-semibold">Som do jogo</p>
             <p class="text-sm text-muted-foreground">Guardado neste browser.</p>
           </div>
-          <Button variant="outline" class="border-foreground" @click="toggleSound">
-            {{ sound ? 'Desativar' : 'Ativar' }}
-          </Button>
+          <ToggleSwitch
+            :model-value="preferencesStore.sound"
+            label="Som do jogo"
+            @update:model-value="toggleSound"
+          />
         </div>
       </section>
 
@@ -80,7 +102,9 @@ const logout = () => {
         <p class="mt-2 text-sm text-muted-foreground">
           Termina a sessão neste browser. Podes voltar a entrar quando quiseres.
         </p>
-        <Button variant="outline" class="mt-4 border-foreground" @click="logout">Sair</Button>
+        <Button class="mt-4 bg-red-600 text-white hover:bg-red-700" @click="logout">
+          Sair
+        </Button>
       </section>
     </template>
   </div>

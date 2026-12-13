@@ -34,7 +34,7 @@ const fallbackRankings = {
 
 const liveRankings = ref({})
 const rankings = computed(() => ({ ...fallbackRankings, ...liveRankings.value }))
-const players = computed(() => rankings.value[mode.value] ?? [])
+const players = computed(() => (rankings.value[mode.value] ?? []).slice(0, 10))
 const myName = computed(() => authStore.currentUser?.name ?? 'Rui_M')
 const myIndex = computed(() => players.value.findIndex((player) => player.name === myName.value))
 const me = computed(() => players.value[myIndex.value])
@@ -108,7 +108,12 @@ onMounted(loadRankings)
     </p>
 
     <section class="rounded-xl border bg-card p-5">
-      <h2 class="mb-2 text-base font-bold">Top {{ players.length }} · {{ mode }}</h2>
+      <h2 class="mb-2 text-base font-bold">Top 10 · {{ mode }}</h2>
+
+      <p class="mb-3 text-sm text-muted-foreground">
+        <span class="font-bold text-foreground">*</span>
+        Rating provisório: menos de 10 jogos classificados ou Elo abaixo de 1200.
+      </p>
 
       <div class="overflow-x-auto">
         <table class="w-full text-left text-sm whitespace-nowrap">
@@ -134,9 +139,10 @@ onMounted(loadRankings)
                 {{ player.rating }}
                 <span
                   v-if="player.provisional"
-                  class="ml-2 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary"
+                  class="ml-1 font-bold text-primary"
+                  title="Rating provisório"
                 >
-                  Provisório
+                  *
                 </span>
               </td>
               <td class="py-2.5 pr-3">
@@ -156,8 +162,6 @@ onMounted(loadRankings)
 
     <p v-if="me" class="text-sm text-muted-foreground">
       A tua posição · {{ myIndex + 1 }}.º · {{ mode }} {{ me.rating }}.
-      Rating provisório enquanto houver menos de 10 jogos classificados ou o Elo
-      estiver abaixo de 1200.
     </p>
   </div>
 </template>

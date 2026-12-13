@@ -213,13 +213,13 @@ export const useGameStore = defineStore('game', () => {
 
     if (!ack.ok) {
       const messages = {
-        code_not_found: 'Não há nenhuma mesa privada com esse código.',
+        code_not_found: 'Não há nenhuma sala privada com esse código.',
         invalid_code: 'Escreve um código válido.',
       }
 
       lastError.value = {
         code: ack.error,
-        message: messages[ack.error] ?? 'Não foi possível entrar na mesa privada.',
+        message: messages[ack.error] ?? 'Não foi possível entrar na sala privada.',
       }
 
       return false

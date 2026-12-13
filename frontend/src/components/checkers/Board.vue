@@ -17,6 +17,7 @@ import {
 } from '@/lib/moveHistory'
 import { chooseBotMove } from '@/lib/bot'
 import { useThemeStore } from '@/stores/theme'
+import { usePreferencesStore } from '@/stores/preferences'
 import crownIcon from '@/assets/king-crown.svg'
 
 const props = defineProps({
@@ -45,11 +46,22 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  // Casual and home boards keep the original single-column layout. Training
+  // enables the move history explicitly.
+  showHistory: {
+    type: Boolean,
+    default: false,
+  },
+  showStatus: {
+    type: Boolean,
+    default: true,
+  },
 })
 
 const emit = defineEmits(['move'])
 
 const themeStore = useThemeStore()
+const preferencesStore = usePreferencesStore()
 
 const cellStyle = (rowIndex, colIndex) => {
   const role = (rowIndex + colIndex) % 2 === 0 ? 'dark_square' : 'light_square'
@@ -768,7 +780,7 @@ defineExpose({ resign, isGameOver })
       Pretas · {{ formatClock('black') }}
     </span>
   </div>
-  <p class="text-center font-semibold" aria-live="polite">
+  <p v-if="showStatus" class="text-center font-semibold" aria-live="polite">
     {{ gameStatus }}
   </p>
 
@@ -777,7 +789,7 @@ defineExpose({ resign, isGameOver })
     {{ forca.side === 'white' ? 'Brancas' : 'Pretas' }}:
     {{ forca.moves }}/12
   </p>
-  <div class="game-layout">
+  <div class="game-layout" :class="{ 'game-layout--solo': !showHistory }">
     <div class="board">
       <div v-for="rowIndex in displayOrder" :key="rowIndex" class="board-row">
         <button
@@ -796,7 +808,10 @@ defineExpose({ resign, isGameOver })
           :aria-label="`Linha ${rowIndex + 1}, coluna ${colIndex + 1}`"
           @click="selectPiece(rowIndex, colIndex)"
         >
-          <span v-if="(rowIndex + colIndex) % 2 === 0" class="square-number">
+          <span
+            v-if="preferencesStore.squareNumbers && (rowIndex + colIndex) % 2 === 0"
+            class="square-number"
+          >
             {{ getSquareNumber(rowIndex, colIndex) }}
           </span>
 
@@ -842,7 +857,7 @@ defineExpose({ resign, isGameOver })
       </span>
     </div>
 
-    <aside class="move-history">
+    <aside v-if="showHistory" class="move-history">
       <h2 class="font-semibold">Jogadas</h2>
 
       <p v-if="activeHistory.length === 0" class="text-sm text-gray-600">
@@ -911,6 +926,10 @@ defineExpose({ resign, isGameOver })
   gap: 24px;
   justify-content: center;
   align-items: start;
+}
+
+.game-layout--solo {
+  grid-template-columns: minmax(0, 560px);
 }
 
 .square-number {

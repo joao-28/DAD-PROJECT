@@ -5,6 +5,7 @@ import { ChevronDown } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
+import { PLAYER_AVATAR, GUEST_AVATAR } from '@/lib/avatars'
 import logo from '@/assets/checkers-icon.png'
 
 const authStore = useAuthStore()
@@ -120,9 +121,15 @@ const logout = () => {
 
         <span
           v-if="!authStore.isLoggedIn"
-          class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary"
+          class="inline-flex items-center gap-1.5 rounded-full bg-secondary py-0.5 pl-0.5 pr-2.5 text-xs font-semibold text-primary"
           title="A jogar como anónimo"
         >
+          <img
+            :src="GUEST_AVATAR"
+            alt=""
+            aria-hidden="true"
+            class="size-6 rounded-full border border-white object-cover"
+          />
           Guest
         </span>
       </div>
@@ -191,6 +198,12 @@ const logout = () => {
           <summary
             class="flex cursor-pointer list-none items-center gap-2 rounded-md border border-white/30 bg-[#3F6630] px-3 py-2 font-semibold text-white transition-colors hover:bg-[#355427] [&::-webkit-details-marker]:hidden"
           >
+            <img
+              :src="authStore.currentUser?.photo_url ?? PLAYER_AVATAR"
+              alt=""
+              aria-hidden="true"
+              class="size-7 shrink-0 rounded-full border border-white/60 object-cover"
+            />
             <span class="max-w-40 truncate">{{ authStore.currentUser?.name }}</span>
             <ChevronDown
               class="size-3 transition-transform"

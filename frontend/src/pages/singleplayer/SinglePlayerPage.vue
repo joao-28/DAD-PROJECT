@@ -5,7 +5,10 @@ import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
+import { useAuthStore } from '@/stores/auth'
 import redFlagIcon from '@/assets/red-flag-waving.svg'
+
+const authStore = useAuthStore()
 
 const modes = [
   {
@@ -382,16 +385,25 @@ const swatchStyle = (id) =>
 
     <MatchLayout v-else :title="matchTitle" :details="matchDetails">
       <template #board>
-        <PlayerBar :name="topName" />
+        <PlayerBar
+          :name="topName"
+          :guest="!authStore.isLoggedIn"
+          :show-avatar="mode !== 'bot'"
+        />
         <Board
           ref="boardRef"
           :player-color="playerColor"
           :mode="mode"
           :difficulty="difficulty"
           :time-control="timeControl"
+          show-history
           class="!my-1"
         />
-        <PlayerBar :name="bottomName" />
+        <PlayerBar
+          :name="bottomName"
+          :guest="!authStore.isLoggedIn"
+          :photo="authStore.currentUser?.photo_url ?? null"
+        />
       </template>
 
       <InfoCard title="Configuração" :rows="matchRows" />

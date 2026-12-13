@@ -54,6 +54,20 @@ const playerName = (color) => {
   return `${player.name}${player.guest ? ' (convidado)' : ''}`
 }
 
+const playerGuest = (color) => Boolean(gameStore.playerAt(color)?.guest)
+
+const playerPhoto = (color) => {
+  const player = gameStore.playerAt(color)
+
+  if (!player) return null
+
+  if (String(player.id) === gameStore.myID && authStore.currentUser?.photo_url) {
+    return authStore.currentUser.photo_url
+  }
+
+  return player.photo_url ?? null
+}
+
 const formatTime = (seconds) => {
   if (seconds === null || seconds === undefined) return null
 
@@ -116,7 +130,7 @@ const copyCode = async () => {
 
   try {
     await navigator.clipboard.writeText(game.value.joinCode)
-    toast.success('Código da mesa copiado.')
+    toast.success('Código da sala copiado.')
   } catch {
     toast.error('Não foi possível copiar o código.')
   }
@@ -214,7 +228,7 @@ const statusMessage = computed(() => {
     }
 
     return isPlayer.value
-      ? 'À espera que alguém entre na tua mesa.'
+      ? 'À espera que alguém entre na tua sala.'
       : 'À espera de oponente.'
   }
 
@@ -223,6 +237,34 @@ const statusMessage = computed(() => {
   }
 
   return resultText.value
+})
+
+const isMyTurn = computed(() => {
+  const state = game.value
+
+  return (
+    state?.status === 'playing' &&
+    isPlayer.value &&
+    state.turn === myColor.value
+  )
+})
+
+const turnMessage = computed(() => {
+  const state = game.value
+
+  if (!state) return ''
+
+  if (state.status === 'waiting') {
+    return isPlayer.value ? 'À espera de um oponente…' : 'À espera de oponente.'
+  }
+
+  if (state.status === 'finished') return resultText.value
+
+  if (gameStore.isSpectator) {
+    return `Vez das ${state.turn === 'white' ? 'brancas' : 'pretas'}`
+  }
+
+  return state.turn === myColor.value ? 'A tua vez' : 'Vez do oponente'
 })
 
 const moveRows = computed(() => {
@@ -284,7 +326,7 @@ const cancelTable = async () => {
   if (ack.ok) {
     router.push(isRanked.value ? '/game' : '/play')
   } else {
-    toast.error('Não foi possível cancelar a mesa.')
+    toast.error('Não foi possível cancelar a sala.')
   }
 }
 
@@ -384,6 +426,8 @@ watch(
   <PlayerBar
     :name="playerName(topColor)"
     :time="reviewing ? null : topTime"
+    :guest="playerGuest(topColor)"
+    :photo="playerPhoto(topColor)"
   />
 
   <GameReplay
@@ -392,17 +436,41 @@ watch(
     :player-color="bottomColor"
   />
 
-  <Board
-    v-else
-    :player-color="bottomColor"
-    :network-state="game"
-    :read-only="!isPlayer"
-    @move="onMove"
-  />
+  <template v-else>
+    <div class="mx-auto mb-1 flex max-w-[560px] justify-center">
+      <div
+        role="status"
+        aria-live="polite"
+        class="inline-flex items-center gap-2 rounded-full border px-5 py-2 text-sm font-bold shadow-sm transition-colors"
+        :class="
+          isMyTurn
+            ? 'border-[#A9C98A] bg-[#F0F8E8] text-[#2F4A22]'
+            : 'border-border bg-card text-muted-foreground'
+        "
+      >
+        <span
+          class="size-2 rounded-full"
+          :class="isMyTurn ? 'bg-[#4F7A35]' : 'bg-gray-300'"
+          aria-hidden="true"
+        />
+        {{ turnMessage }}
+      </div>
+    </div>
+
+    <Board
+      :player-color="bottomColor"
+      :network-state="game"
+      :read-only="!isPlayer"
+      :show-status="false"
+      @move="onMove"
+    />
+  </template>
 
   <PlayerBar
     :name="playerName(bottomColor)"
     :time="reviewing ? null : bottomTime"
+    :guest="playerGuest(bottomColor)"
+    :photo="playerPhoto(bottomColor)"
   />
 </template>
 
@@ -416,7 +484,7 @@ watch(
         <template v-if="!isRanked">
           <template v-if="game.joinCode">
             <span class="mt-2 block">
-              Código da mesa:
+              Código da sala:
               <strong class="tracking-widest">{{ game.joinCode }}</strong>
             </span>
             <Button size="sm" variant="outline" class="mt-2 border-foreground" @click="copyCode">
@@ -482,7 +550,7 @@ watch(
     <div class="flex flex-wrap gap-3">
       <template v-if="game.status === 'waiting' && isPlayer">
         <Button size="lg" variant="outline" class="border-foreground" @click="cancelTable">
-          Cancelar mesa
+          Cancelar sala
         </Button>
       </template>
 

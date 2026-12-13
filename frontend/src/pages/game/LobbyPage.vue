@@ -187,7 +187,7 @@ onUnmounted(() => {
     <h1 class="text-center text-3xl font-extrabold">Jogar casual</h1>
 
     <p class="mt-3 text-center text-muted-foreground">
-      Partidas online sem entrada e sem alterar o rating. Cria uma mesa ou
+      Partidas online sem entrada e sem alterar o rating. Cria uma sala ou
       entra numa que esteja à espera de oponente.
     </p>
 
@@ -212,7 +212,7 @@ onUnmounted(() => {
     </div>
 
     <section class="mt-8 rounded-xl border bg-card p-5 text-center">
-      <h2 class="text-lg font-bold">Criar mesa</h2>
+      <h2 class="text-lg font-bold">Criar sala</h2>
 
       <div class="mt-4">
         <h3 class="text-sm font-semibold text-muted-foreground">Tempo</h3>
@@ -324,7 +324,7 @@ onUnmounted(() => {
         <label class="flex items-start gap-3 text-left">
           <input v-model="privateTable" type="checkbox" class="mt-1 size-4" />
           <span>
-            <strong class="block text-sm">Mesa privada</strong>
+            <strong class="block text-sm">Sala privada</strong>
             <span class="text-sm text-muted-foreground">
               Não aparece no lobby. Partilha apenas o código com o teu adversário.
             </span>
@@ -338,7 +338,7 @@ onUnmounted(() => {
           :disabled="creating || !socketStore.isOnline"
           @click="createGame"
         >
-          {{ creating ? 'A criar…' : 'Criar mesa' }}
+          {{ creating ? 'A criar…' : 'Criar sala' }}
         </Button>
       </div>
     </section>
@@ -346,7 +346,7 @@ onUnmounted(() => {
     <section class="mt-8 rounded-xl border bg-card p-5 text-center">
       <h2 class="text-lg font-bold">Entrar com código</h2>
       <p class="mt-1 text-sm text-muted-foreground">
-        Recebeste um código de uma mesa privada? Introduz aqui.
+        Recebeste um código de uma sala privada? Introduz aqui.
       </p>
 
       <form class="mt-3 flex flex-wrap justify-center gap-2" @submit.prevent="enterByCode()">
@@ -365,7 +365,7 @@ onUnmounted(() => {
 
     <section class="mt-8">
       <div class="flex flex-wrap items-center justify-center gap-3">
-        <h2 class="text-lg font-bold">Mesas abertas</h2>
+        <h2 class="text-lg font-bold">Salas abertas</h2>
         <Button variant="outline" size="sm" @click="refresh">Atualizar</Button>
       </div>
 
@@ -392,7 +392,7 @@ onUnmounted(() => {
         v-if="openGames.length === 0"
         class="mt-4 rounded-xl border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
       >
-        Não há mesas abertas com estes filtros. Cria uma e espera pelo oponente.
+        Não há salas abertas com estes filtros. Cria uma e espera pelo oponente.
       </p>
 
       <ul v-else class="mt-4 divide-y rounded-xl border bg-card">

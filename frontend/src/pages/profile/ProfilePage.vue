@@ -5,6 +5,7 @@ import axios from 'axios'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
+import { PLAYER_AVATAR } from '@/lib/avatars'
 
 const apiBaseURL = inject('apiBaseURL')
 const authStore = useAuthStore()
@@ -29,16 +30,9 @@ const formats = [
 const user = computed(() => authStore.currentUser)
 const ratings = computed(() => user.value?.ratings ?? {})
 
-const initials = computed(() =>
-  (user.value?.name ?? '?')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join(''),
+const displayPhoto = computed(
+  () => previewUrl.value ?? user.value?.photo_url ?? PLAYER_AVATAR,
 )
-
-const displayPhoto = computed(() => previewUrl.value ?? user.value?.photo_url ?? null)
 
 const sync = () => {
   form.name = user.value?.name ?? ''
@@ -248,19 +242,11 @@ const save = async () => {
     <template v-else>
       <section class="mt-6 flex flex-wrap items-center gap-5 rounded-xl border bg-card p-5">
         <img
-          v-if="displayPhoto"
           :src="displayPhoto"
-          :alt="`Fotografia de ${user.name}`"
+          :alt="`Fotografia de ${user?.name ?? 'jogador'}`"
           class="h-20 w-20 rounded-full border-2 border-[#B9CFA6] object-cover"
           :class="previewUrl ? 'ring-4 ring-primary/30' : ''"
         />
-        <span
-          v-else
-          class="flex h-20 w-20 items-center justify-center rounded-full bg-secondary text-2xl font-extrabold text-primary"
-          aria-hidden="true"
-        >
-          {{ initials }}
-        </span>
 
         <div class="flex-1">
           <h2 class="text-lg font-bold">Fotografia de perfil</h2>

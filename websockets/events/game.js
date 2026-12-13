@@ -298,7 +298,7 @@ export const handleGameEvents = (io, socket) => {
                 ack,
                 result.error,
                 result.error === "code_not_found"
-                    ? "Não há nenhuma mesa privada com esse código."
+                    ? "Não há nenhuma sala privada com esse código."
                     : "Código inválido.",
             )
 
