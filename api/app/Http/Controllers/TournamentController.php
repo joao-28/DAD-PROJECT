@@ -46,6 +46,15 @@ class TournamentController extends Controller
         return $this->show($tournament);
     }
 
+    public function cancel(Tournament $tournament, TournamentService $service)
+    {
+        Gate::authorize('update', $tournament);
+
+        $service->cancel($tournament);
+
+        return $this->show($tournament);
+    }
+
     public function store(StoreTournamentRequest $request)
     {
         Gate::authorize('create', Tournament::class);
@@ -82,6 +91,15 @@ class TournamentController extends Controller
     public function destroy(Tournament $tournament)
     {
         Gate::authorize('delete', $tournament);
+                
+        $locked = in_array($tournament->status, ['running', 'finished'], true)
+                       || ($tournament->status !== 'cancelled' && $tournament->participants()->exists());
+
+        if ($locked) {
+            throw ValidationException::withMessages([
+                'tournament' => ['Only cancelled or empty tournaments can be deleted.'],
+            ]);
+        }
 
         $tournament->delete();
 

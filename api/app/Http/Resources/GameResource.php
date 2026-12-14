@@ -16,6 +16,7 @@ class GameResource extends JsonResource
             'id' => $this->id,
             'status' => $this->status,
             'round_number' => $this->round_number,
+            'tournament_id' => $this->tournament_id,
             'time_control' => $this->time_control,
             'is_rated' => (bool) $this->is_rated,
             'is_public' => (bool) $this->is_public,

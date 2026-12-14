@@ -237,7 +237,25 @@ export const handleGameEvents = (io, socket) => {
         }
     })
 
-        socket.on("join-tournament-game", async (payload = {}, ack) => {
+    socket.on("get-my-game", (payload, ack) => {
+        if (typeof ack !== "function") return
+
+        const user = getUser(socket.id)
+        const game = user && getGames().find(
+            (g) => g.status === "playing" && colorOfUser(g, user) !== null,
+        )
+
+        if (!game) {
+            ack({ gameId: null })
+            return
+        }
+
+        const opponent = colorOfUser(game, user) === "white" ? game.black : game.white
+
+        ack({ gameId: game.id, opponent: opponent?.name })
+    })
+    
+    socket.on("join-tournament-game", async (payload = {}, ack) => {
         const user = getUser(socket.id)
 
         if (!user || user.guest) {

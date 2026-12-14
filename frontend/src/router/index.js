@@ -20,6 +20,7 @@ import ThemesListPage from '@/pages/themes/ThemesListPage.vue'
 import ThemeEditorPage from '@/pages/themes/ThemeEditorPage.vue'
 import TournamentsPage from '@/pages/tournaments/TournamentsPage.vue'
 import TournamentDetailsPage from '@/pages/tournaments/TournamentDetailsPage.vue'
+import NewTournamentPage from '@/pages/tournaments/NewTournamentPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -57,6 +58,11 @@ const router = createRouter({
       path: '/tournaments', 
       name: 'tournaments', 
       component: TournamentsPage
+    },
+    {
+      path: '/tournaments/new',
+      name: 'tournament-new',
+      component: NewTournamentPage,
     },
     {
       path: '/tournaments/:id',
