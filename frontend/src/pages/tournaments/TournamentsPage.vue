@@ -2,6 +2,7 @@
 import { inject, ref, watch } from 'vue'
 import axios from 'axios'
 import FilterTabs from '@/components/FilterTabs.vue'
+import { RouterLink } from 'vue-router'
 
 const apiBaseURL = inject('apiBaseURL')
 
@@ -51,16 +52,17 @@ watch(tab, load, { immediate: true })
     <p v-else-if="error">{{ error }}</p>
     <p v-else-if="tournaments.length === 0">Não há torneios.</p>
 
-    <article
+    <RouterLink
       v-for="tournament in tournaments"
       :key="tournament.id"
-      class="rounded-xl border bg-card p-5"
+      :to="`/tournaments/${tournament.id}`"
+      class="block rounded-xl border bg-card p-5"
     >
       <h2 class="font-bold">{{ tournament.name }}</h2>
       <p class="text-sm text-muted-foreground">
         {{ tournament.participants_count }}/{{ tournament.max_players }} jogadores ·
         Entrada {{ tournament.entry_fee }} · Bolsa {{ tournament.prize_pool }}
       </p>
-    </article>
+    </RouterLink>
   </div>
 </template>

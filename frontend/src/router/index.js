@@ -19,6 +19,7 @@ import WalletPage from '@/pages/wallet/WalletPage.vue'
 import ThemesListPage from '@/pages/themes/ThemesListPage.vue'
 import ThemeEditorPage from '@/pages/themes/ThemeEditorPage.vue'
 import TournamentsPage from '@/pages/tournaments/TournamentsPage.vue'
+import TournamentDetailsPage from '@/pages/tournaments/TournamentDetailsPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -56,6 +57,11 @@ const router = createRouter({
       path: '/tournaments', 
       name: 'tournaments', 
       component: TournamentsPage
+    },
+    {
+      path: '/tournaments/:id',
+      name: 'tournament-details',
+      component: TournamentDetailsPage,
     },
     { 
       path: '/watch', 
