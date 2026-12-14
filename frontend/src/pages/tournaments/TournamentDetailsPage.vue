@@ -130,11 +130,13 @@ onMounted(load)
       >
         Iniciar torneio
       </Button>
-      
+
       <section v-if="tournament.games?.length" class="rounded-xl border bg-card p-5">
         <h2 class="mb-2 font-bold">Partidas</h2>
         <p v-for="game in tournament.games" :key="game.id" class="border-t py-2">
-          Ronda {{ game.round_number }}: {{ game.white_player?.name }} vs {{ game.black_player?.name }}
+          #{{ game.id }} · Ronda {{ game.round_number }}: {{ game.white_player?.name }} vs {{ game.black_player?.name }}
+          <b v-if="game.winner"> · Venceu {{ game.winner.name }}</b>
+          <span v-else-if="game.status === 'finished'"> · Empate</span>
         </p>
       </section>
 
@@ -146,6 +148,7 @@ onMounted(load)
         <ul>
           <li v-for="participant in tournament.participants" :key="participant.id" class="border-t py-2">
             {{ participant.user?.name }}
+            <b v-if="participant.placement"> · {{ participant.placement }}.º · {{ participant.prize }} Ð</b>
           </li>
         </ul>
       </section>

@@ -2,12 +2,17 @@
 
 namespace App\Services;
 
+use App\Models\Game;
 use App\Models\Tournament;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class TournamentService
 {
+    public function __construct(
+        private readonly WalletService $wallets,
+    ) {}
+
     public function start(Tournament $tournament): Tournament
     {
         if ($tournament->status !== 'registration') {
@@ -33,23 +38,122 @@ class TournamentService
             }
 
             foreach (array_chunk($this->bracketOrder($players->count()), 2) as [$a, $b]) {
-                $tournament->games()->create([
-                    'white_player_id' => $players[$a - 1]->user_id,
-                    'black_player_id' => $players[$b - 1]->user_id,
-                    'round_number' => 1,
-                    'time_control' => $tournament->time_control,
-                    'status' => 'pending',
-                    'is_rated' => true,
-                    'is_public' => true,
-                    'entry_fee' => 0,
-                    'prize' => 0,
-                ]);
+                $this->createGame($tournament, $players[$a - 1]->user_id, $players[$b - 1]->user_id, 1);
             }
 
             $tournament->update(['status' => 'running']);
 
             return $tournament;
         });
+    }
+
+    /**
+     * Called every time a tournament game finishes.
+     */
+    public function advance(Tournament $tournament): void
+    {
+        if ($tournament->status !== 'running') {
+            return;
+        }
+
+        $round = (int) $tournament->games()->max('round_number');
+
+        // The latest game of each pair of players (a draw adds a replay)
+        $pairings = $tournament->games()->where('round_number', $round)->orderBy('id')->get()
+            ->groupBy(fn (Game $g) => min($g->white_player_id, $g->black_player_id).'-'.max($g->white_player_id, $g->black_player_id))
+            ->values();
+
+        foreach ($pairings as $games) {
+            $last = $games->last();
+
+            if ($last->status === 'finished' && $last->winner_id === null) {
+                $this->createGame(
+                    $tournament,
+                    $last->black_player_id, // colours swapped
+                    $last->white_player_id,
+                    $round,
+                    $games->count() >= 2 ? 'blitz' : null,
+                );
+            }
+        }
+
+        $results = $tournament->games()->where('round_number', $round)->get();
+
+        if ($results->contains(fn (Game $g) => $g->status !== 'finished')) {
+            return; // still waiting for some match
+        }
+
+        $winners = $pairings->map(fn ($games) => $games->last()->winner_id)->all();
+
+        if (count($winners) === 1) {
+            $this->finishTournament($tournament, $pairings->first()->last());
+
+            return;
+        }
+
+        foreach (array_chunk($winners, 2) as [$white, $black]) {
+            $this->createGame($tournament, $white, $black, $round + 1);
+        }
+    }
+
+    private function finishTournament(Tournament $tournament, Game $final): void
+    {
+        $loser = fn (Game $g) => $g->winner_id === $g->white_player_id
+            ? $g->black_player_id
+            : $g->white_player_id;
+
+        // Players who lost a semi-final share third place
+        $thirds = $tournament->games()
+            ->where('round_number', $final->round_number - 1)
+            ->whereNotNull('winner_id')
+            ->get()
+            ->map($loser)
+            ->all();
+
+        $places = [[$final->winner_id], [$loser($final)], $thirds];
+
+        foreach ($places as $index => $userIds) {
+            if ($userIds === []) {
+                continue;
+            }
+
+            $share = $tournament->payout_scheme[$index] ?? 0;
+            $prize = (int) floor($tournament->prize_pool * $share / 100 / count($userIds));
+
+            $participants = $tournament->participants()->whereIn('user_id', $userIds)->with('user')->get();
+
+            foreach ($participants as $participant) {
+                $participant->update(['placement' => $index + 1, 'prize' => $prize]);
+
+                if ($prize > 0) {
+                    $this->wallets->credit(
+                        $participant->user,
+                        $prize,
+                        'prize',
+                        'Tournament prize: '.$tournament->name,
+                        ['tournament_id' => $tournament->id],
+                    );
+                }
+            }
+        }
+
+        $tournament->participants()->update(['status' => 'finished']);
+        $tournament->update(['status' => 'finished']);
+    }
+
+    private function createGame(Tournament $tournament, int $white, int $black, int $round, ?string $timeControl = null): void
+    {
+        $tournament->games()->create([
+            'white_player_id' => $white,
+            'black_player_id' => $black,
+            'round_number' => $round,
+            'time_control' => $timeControl ?? $tournament->time_control,
+            'status' => 'pending',
+            'is_rated' => true,
+            'is_public' => true,
+            'entry_fee' => 0,
+            'prize' => 0,
+        ]);
     }
 
     /**

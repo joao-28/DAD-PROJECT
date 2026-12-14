@@ -12,8 +12,9 @@ use Illuminate\Support\Facades\DB;
  */
 class GameSettlementService
 {
-    public function __construct(
+        public function __construct(
         private readonly RatingService $ratings,
+        private readonly TournamentService $tournaments,
     ) {}
 
     public function finish(Game $game, string $result, ?string $reason = null): Game
@@ -39,6 +40,10 @@ class GameSettlementService
                 'started_at' => $game->started_at ?? now(),
                 'finished_at' => now(),
             ]);
+
+            if ($game->tournament_id !== null) {
+                $this->tournaments->advance($game->tournament);
+            }
 
             $this->settle($game);
 
