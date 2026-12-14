@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
+use App\Services\TournamentService;
 
 class TournamentController extends Controller
 {
@@ -36,6 +37,15 @@ class TournamentController extends Controller
         return TournamentResource::collection($query->paginate(20));
     }
 
+    public function start(Tournament $tournament, TournamentService $service)
+    {
+        Gate::authorize('update', $tournament); // admins only
+
+        $service->start($tournament);
+
+        return $this->show($tournament);
+    }
+
     public function store(StoreTournamentRequest $request)
     {
         Gate::authorize('create', Tournament::class);
@@ -55,7 +65,8 @@ class TournamentController extends Controller
     public function show(Tournament $tournament)
     {
         return new TournamentResource(
-            $tournament->load(['participants.user', 'creator'])->loadCount('participants'),
+                        $tournament->load(['participants.user', 'creator','games.whitePlayer', 'games.blackPlayer', 'games.winner',
+                                          ])->loadCount('participants'),
         );
     }
 

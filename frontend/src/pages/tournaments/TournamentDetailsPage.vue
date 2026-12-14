@@ -57,6 +57,20 @@ const changeRegistration = async (action, successMessage) => {
   }
 }
 
+const startTournament = async () => {
+  saving.value = true
+
+  try {
+    const response = await axios.post(`${apiBaseURL}/tournaments/${id}/start`)
+    tournament.value = response.data.data
+    toast.success('Torneio iniciado!')
+  } catch (exception) {
+    toast.error(errorMessage(exception, 'Não foi possível iniciar o torneio.'))
+  } finally {
+    saving.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -106,6 +120,22 @@ onMounted(load)
             Inscrever-me
           </Button>
         </div>
+      </section>
+
+      <Button
+        v-if="tournament.status === 'registration' && authStore.currentUser?.role === 'admin'"
+        size="lg"
+        :disabled="saving"
+        @click="startTournament"
+      >
+        Iniciar torneio
+      </Button>
+      
+      <section v-if="tournament.games?.length" class="rounded-xl border bg-card p-5">
+        <h2 class="mb-2 font-bold">Partidas</h2>
+        <p v-for="game in tournament.games" :key="game.id" class="border-t py-2">
+          Ronda {{ game.round_number }}: {{ game.white_player?.name }} vs {{ game.black_player?.name }}
+        </p>
       </section>
 
       <section class="rounded-xl border bg-card p-5">
