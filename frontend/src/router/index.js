@@ -4,7 +4,6 @@ import AboutPage from '@/pages/about/AboutPage.vue'
 import LoginPage from '@/pages/login/LoginPage.vue'
 import RegisterPage from '@/pages/register/RegisterPage.vue'
 import SinglePlayerPage from '@/pages/singleplayer/SinglePlayerPage.vue'
-import ComingSoonPage from '@/pages/ComingSoonPage.vue'
 import GamePage from '@/pages/game/GamePage.vue'
 import LobbyPage from '@/pages/game/LobbyPage.vue'
 import CasualGamePage from '@/pages/game/CasualGamePage.vue'
@@ -53,10 +52,10 @@ const router = createRouter({
       path: '/singleplayer',
       redirect: '/training',
     },
-    { 
-      path: '/tournaments', 
-      name: 'tournaments', 
-      component: TournamentsPage
+    {
+      path: '/tournaments',
+      name: 'tournaments',
+      component: TournamentsPage,
     },
     {
       path: '/tournaments/:id',

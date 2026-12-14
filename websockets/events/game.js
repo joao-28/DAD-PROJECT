@@ -237,7 +237,7 @@ export const handleGameEvents = (io, socket) => {
         }
     })
 
-        socket.on("join-tournament-game", async (payload = {}, ack) => {
+    socket.on("join-tournament-game", async (payload = {}, ack) => {
         const user = getUser(socket.id)
 
         if (!user || user.guest) {

@@ -9,12 +9,12 @@ use App\Http\Resources\TournamentResource;
 use App\Models\PlatformSetting;
 use App\Models\Tournament;
 use App\Models\TournamentParticipant;
+use App\Services\TournamentService;
 use App\Services\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
-use App\Services\TournamentService;
 
 class TournamentController extends Controller
 {
@@ -64,10 +64,15 @@ class TournamentController extends Controller
 
     public function show(Tournament $tournament)
     {
-        return new TournamentResource(
-                        $tournament->load(['participants.user', 'creator','games.whitePlayer', 'games.blackPlayer', 'games.winner',
-                                          ])->loadCount('participants'),
-        );
+        $tournament->load([
+            'participants.user',
+            'creator',
+            'games.whitePlayer',
+            'games.blackPlayer',
+            'games.winner',
+        ])->loadCount('participants');
+
+        return new TournamentResource($tournament);
     }
 
     public function update(UpdateTournamentRequest $request, Tournament $tournament)

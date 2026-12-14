@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
  */
 class GameSettlementService
 {
-        public function __construct(
+    public function __construct(
         private readonly RatingService $ratings,
         private readonly TournamentService $tournaments,
     ) {}
