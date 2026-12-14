@@ -41,6 +41,7 @@ watch(
 const myColor = computed(() => gameStore.myColor)
 const isPlayer = computed(() => myColor.value !== null)
 const isRanked = computed(() => Boolean(game.value?.rated))
+const isTournament = computed(() => game.value?.mode === 'tournament')
 
 const topColor = computed(() =>
   gameStore.isSpectator ? 'black' : gameStore.opponentColor,
@@ -148,6 +149,7 @@ watch(
 
 const title = computed(() => {
   if (!game.value) return 'Partida casual'
+  if (isTournament.value) return gameStore.isSpectator ? 'A assistir · Torneio' : 'Partida de torneio'
   if (gameStore.isSpectator) return isRanked.value ? 'A assistir · Ranked' : 'A assistir · Casual'
 
   return isRanked.value ? 'Partida ranked' : 'Partida casual'
@@ -157,6 +159,8 @@ const details = computed(() => {
   if (!game.value) return ''
 
   const base = timeControlLabel(game.value.timeControl)
+  if (isTournament.value) return `${base} · Torneio · Altera o rating`
+  
   const ratingNote =
     game.value.ratingWindow === null || game.value.ratingWindow === undefined
       ? 'Rating livre'

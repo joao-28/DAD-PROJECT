@@ -127,3 +127,14 @@ const squareName = ({ row, col }) => {
 const isRegisteredID = (value) => {
     return /^\d+$/.test(String(value ?? ""))
 }
+
+export const getRemoteGame = async (gameID) => {
+    try {
+        const payload = await request(`/internal/games/${gameID}`)
+
+        return payload?.data ?? null
+    } catch (error) {
+        console.error(error.message)
+        return null
+    }
+}

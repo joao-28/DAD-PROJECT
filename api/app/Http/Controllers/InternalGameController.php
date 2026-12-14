@@ -78,4 +78,9 @@ class InternalGameController extends Controller
             'tournament',
         ]));
     }
+
+    public function show(Game $game)
+    {
+        return new GameResource($game->load(['whitePlayer', 'blackPlayer', 'tournament']));
+    }
 }

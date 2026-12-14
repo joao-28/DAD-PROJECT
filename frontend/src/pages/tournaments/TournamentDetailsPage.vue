@@ -1,6 +1,7 @@
 <script setup>
 import { computed, inject, onMounted, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useSocketStore } from '@/stores/socket'
 import axios from 'axios'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,8 @@ import { useAuthStore } from '@/stores/auth'
 const apiBaseURL = inject('apiBaseURL')
 const authStore = useAuthStore()
 const route = useRoute()
+const router = useRouter()
+const socketStore = useSocketStore()
 
 const id = route.params.id // the number in /tournaments/2
 
@@ -71,7 +74,26 @@ const startTournament = async () => {
   }
 }
 
-onMounted(load)
+const canPlay = (game) =>
+  game.status === 'pending' &&
+  [game.white_player?.id, game.black_player?.id].includes(authStore.currentUser?.id)
+
+const playMatch = (game) => {
+  socketStore.socket
+    .timeout(7000)
+    .emit('join-tournament-game', { gameId: game.id }, (error, ack) => {
+      if (error || !ack?.ok) {
+        toast.error('Não foi possível entrar na partida.')
+        return
+      }
+      router.push(`/game/${ack.gameId}`)
+    })
+}
+
+onMounted(() => {
+  socketStore.init()
+  load()
+})
 </script>
 
 <template>
@@ -137,6 +159,15 @@ onMounted(load)
           #{{ game.id }} · Ronda {{ game.round_number }}: {{ game.white_player?.name }} vs {{ game.black_player?.name }}
           <b v-if="game.winner"> · Venceu {{ game.winner.name }}</b>
           <span v-else-if="game.status === 'finished'"> · Empate</span>
+          <Button
+            v-if="canPlay(game)"
+            size="sm"
+            class="ml-3"
+            :disabled="!socketStore.isOnline"
+            @click="playMatch(game)"
+          >
+            Jogar
+          </Button>
         </p>
       </section>
 

@@ -344,6 +344,11 @@ export const joinGame = (gameID, user, { allowPrivate = false } = {}) => {
         return { error: "game_not_found" }
     }
 
+    // Tournament tables are reserved for the two paired players
+    if (game.allowedIDs && !game.allowedIDs.includes(String(user?.id))) {
+        return { error: "not_a_player" }
+    }
+
     if (game.rated && user?.guest) {
         return { error: "login_required" }
     }

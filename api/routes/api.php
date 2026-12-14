@@ -77,4 +77,5 @@ Route::middleware('internal')->group(function () {
     Route::post('internal/games', [InternalGameController::class, 'store']);
     Route::post('internal/games/{game}/moves', [InternalGameController::class, 'storeMove']);
     Route::post('internal/games/{game}/finish', [InternalGameController::class, 'finish']);
+    Route::get('internal/games/{game}', [InternalGameController::class, 'show']);
 });

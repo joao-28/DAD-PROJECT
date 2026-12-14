@@ -6,6 +6,7 @@ import {
     createGame,
     findWaitingRankedGame,
     getGame,
+    getGames,
     isRankedTimeControl,
     joinGame,
     joinGameByCode,
@@ -20,7 +21,7 @@ import {
     tickAbandonment,
     tickClocks,
 } from "../state/game.js"
-import { appendRemoteMove, createRemoteGame, finishRemoteGame } from "../services/api.js"
+import { appendRemoteMove, createRemoteGame, finishRemoteGame, getRemoteGame } from "../services/api.js"
 import { config } from "../config.js"
 
 const room = (gameID) => `game-${gameID}`
@@ -233,6 +234,67 @@ export const handleGameEvents = (io, socket) => {
 
         if (typeof ack === "function") {
             ack({ ok: true, gameId: game.id, matched })
+        }
+    })
+
+        socket.on("join-tournament-game", async (payload = {}, ack) => {
+        const user = getUser(socket.id)
+
+        if (!user || user.guest) {
+            fail(socket, ack, "login_required", "Tens de iniciar sessão.")
+            return
+        }
+
+        const matchID = Number(payload.gameId) // the number in the database
+        const record = await getRemoteGame(matchID)
+
+        if (!record?.tournament || record.status !== "pending") {
+            fail(socket, ack, "game_not_available", "Partida indisponível.")
+            return
+        }
+
+        const whiteID = String(record.white_player?.id)
+        const blackID = String(record.black_player?.id)
+
+        if (user.id !== whiteID && user.id !== blackID) {
+            fail(socket, ack, "not_a_player", "Não jogas nesta partida.")
+            return
+        }
+
+        let game = getGames().find((g) => g.dbGameID === matchID && g.status !== "finished")
+
+        if (!game) {
+            // First player: open the table and wait
+            game = createGame({
+                user,
+                timeControl: record.time_control,
+                isPublic: false,
+                preferredColor: user.id === whiteID ? "white" : "black",
+            })
+            game.mode = "tournament"
+            game.allowedIDs = [whiteID, blackID]
+            game.dbGameID = matchID
+            game.registration = Promise.resolve(matchID) // the row already exists
+        } else {
+            // Second player: the game starts and can be watched
+            const result = joinGame(game.id, user)
+
+            if (result.error) {
+                fail(socket, ack, result.error, "Não foi possível entrar na partida.")
+                return
+            }
+
+            if (result.joined) {
+                game.isPublic = true
+                emitLobby(io)
+            }
+        }
+
+        socket.join(room(game.id))
+        emitGame(io, game)
+
+        if (typeof ack === "function") {
+            ack({ ok: true, gameId: game.id })
         }
     })
 
