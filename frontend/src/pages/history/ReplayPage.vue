@@ -3,6 +3,11 @@ import { computed, inject, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import axios from 'axios'
 import { Button } from '@/components/ui/button'
+import Board from '@/components/checkers/Board.vue'
+import MatchLayout from '@/components/game/MatchLayout.vue'
+import PlayerBar from '@/components/game/PlayerBar.vue'
+import InfoCard from '@/components/home/InfoCard.vue'
+import { formatMove } from '@/lib/moveHistory'
 import { applyMove, generateBoard, getLegalMoves } from '@/lib/gamelogic'
 import { timeControlLabel } from '@/stores/game'
 
@@ -37,14 +42,6 @@ const colorOf = (move, index) => {
   return index % 2 === 0 ? 'white' : 'black'
 }
 
-const squareName = (square) => {
-  if (!square || typeof square.row !== 'number' || typeof square.col !== 'number') {
-    return '—'
-  }
-
-  return `${String.fromCharCode(97 + square.col)}${8 - square.row}`
-}
-
 const parseSquare = (value) => {
   const match = /^([a-h])([1-8])$/i.exec(String(value ?? ''))
 
@@ -56,19 +53,29 @@ const parseSquare = (value) => {
   }
 }
 
+const normalizeSquare = (square) => {
+  if (!square || typeof square !== 'object') return null
+
+  if (typeof square.row !== 'number' || typeof square.col !== 'number') {
+    return null
+  }
+
+  return { row: square.row, col: square.col }
+}
+
 // Older games stored only the algebraic from/to squares. Rebuild the full
 // legal path so the existing `applyMove` can replay them too.
 const resolveMovePath = (board, color, move) => {
-  if (
-    Array.isArray(move?.path) &&
-    move.path.length >= 2 &&
-    typeof move.path[0]?.row === 'number'
-  ) {
-    return move.path
+  const stored = Array.isArray(move?.path)
+    ? move.path.map(normalizeSquare)
+    : null
+
+  if (stored && stored.length >= 2 && stored.every(Boolean)) {
+    return stored
   }
 
-  const from = parseSquare(move?.from)
-  const to = parseSquare(move?.to)
+  const from = normalizeSquare(move?.from) ?? parseSquare(move?.from)
+  const to = normalizeSquare(move?.to) ?? parseSquare(move?.to)
 
   if (!from || !to) return null
 
@@ -142,8 +149,10 @@ const applyReplayMove = (board, color, path, captured = []) => {
 const frames = computed(() => {
   if (!game.value) return []
 
-  const list = [{ board: generateBoard(), move: null, color: null }]
-  let board = generateBoard()
+  const initialBoard = generateBoard()
+  const list = [{ board: initialBoard, move: null, color: null, history: [] }]
+  let board = initialBoard
+  const history = []
 
   for (const [index, move] of (game.value.moves ?? []).entries()) {
     const color = colorOf(move, index)
@@ -151,33 +160,111 @@ const frames = computed(() => {
 
     if (!path) break
 
+    const normalizedPath = path.map((square) => ({ ...square }))
+    const captured = Array.isArray(move.captured)
+      ? move.captured.map(normalizeSquare).filter(Boolean)
+      : []
     const next =
-      applyMove(board, color, path) ??
-      applyReplayMove(board, color, path, move.captured)
+      applyMove(board, color, normalizedPath) ??
+      applyReplayMove(board, color, normalizedPath, captured)
 
     if (!next) break
 
+    const from = normalizedPath[0]
+    const to = normalizedPath.at(-1)
+    const movingPiece = board[from.row]?.[from.col]
+    const landedPiece = next[to.row]?.[to.col]
+    const promoted = Boolean(
+      movingPiece && landedPiece && !movingPiece.king && landedPiece.king,
+    )
+
+    const record = {
+      id: move.id ?? index + 1,
+      number: index + 1,
+      color,
+      from: { ...from },
+      to: { ...to },
+      path: normalizedPath,
+      captured,
+      promoted,
+      is_promotion: promoted,
+    }
+
+    history.push(record)
     board = next
-    list.push({ board, move: { ...move, path }, color })
+    list.push({
+      board,
+      move: record,
+      color,
+      history: [...history],
+    })
   }
 
   return list
 })
 
-const current = computed(
-  () =>
-    frames.value[step.value] ??
-    frames.value[0] ?? { board: generateBoard(), move: null, color: null },
-)
+const current = computed(() => frames.value[step.value] ?? frames.value[0] ?? null)
 const total = computed(() => Math.max(frames.value.length - 1, 0))
+const movesList = computed(() => frames.value.slice(1))
 
-const previous = () => {
-  step.value = Math.max(0, step.value - 1)
+const replayTurn = computed(() => {
+  const color = current.value?.color
+
+  if (!color) return 'white'
+
+  return color === 'white' ? 'black' : 'white'
+})
+
+const replayState = computed(() => {
+  const frame = current.value
+
+  if (!game.value || !frame) return null
+
+  const result = game.value.result
+
+  return {
+    id: `replay-${game.value.id ?? route.params.id}`,
+    board: frame.board,
+    turn: replayTurn.value,
+    status: 'finished',
+    winner: result === 'white' || result === 'black' ? result : null,
+    result: result ?? null,
+    resultReason: game.value.result_reason ?? null,
+    history: frame.history,
+    moves: step.value,
+    lastMove: null,
+  }
+})
+
+const moveRows = computed(() =>
+  Array.from(
+    { length: Math.ceil(movesList.value.length / 2) },
+    (_, index) => ({
+      number: index + 1,
+      white: movesList.value[index * 2]?.move ?? null,
+      black: movesList.value[index * 2 + 1]?.move ?? null,
+    }),
+  ),
+)
+
+const goTo = (position) => {
+  const value = Number(position)
+
+  if (!Number.isFinite(value)) return
+
+  step.value = Math.max(0, Math.min(total.value, Math.trunc(value)))
 }
 
-const next = () => {
-  step.value = Math.min(total.value, step.value + 1)
-}
+const previous = () => goTo(step.value - 1)
+const next = () => goTo(step.value + 1)
+
+const currentLabel = computed(() => {
+  if (!current.value?.move) return 'Posição inicial'
+
+  const color = current.value.color === 'white' ? 'Brancas' : 'Pretas'
+
+  return `Lance ${step.value}/${total.value} · ${color}: ${formatMove(current.value.move)}`
+})
 
 const outcome = computed(() => {
   if (!game.value?.result) return 'Sem resultado'
@@ -188,107 +275,277 @@ const outcome = computed(() => {
   return 'Vitória das pretas'
 })
 
+const reasonLabel = (reason) => {
+  const labels = {
+    capture_all: 'todas as peças capturadas',
+    blocked: 'sem jogadas legais',
+    resign: 'desistência',
+    timeout: 'tempo esgotado',
+    agreement: 'acordo mútuo',
+    abandonment: 'abandono',
+    forca: 'regra da forçada',
+    threefold_repetition: 'repetição de posição',
+    twenty_moves: 'regra dos 20 lances',
+  }
+
+  return labels[reason] ?? reason ?? ''
+}
+
+const whiteName = computed(() => game.value?.white_player?.name ?? 'Brancas')
+const blackName = computed(() => game.value?.black_player?.name ?? 'Pretas')
+
+const playerRating = (player) => {
+  if (!player) return null
+
+  const format = game.value?.time_control
+  const rating = format ? player.ratings?.[format]?.rating : null
+
+  return rating ?? player.rating ?? null
+}
+
+const whiteRating = computed(() => playerRating(game.value?.white_player))
+const blackRating = computed(() => playerRating(game.value?.black_player))
+
+const infoRows = computed(() => {
+  if (!game.value) return []
+
+  const rows = [
+    { label: 'Resultado', value: outcome.value, bold: true },
+  ]
+
+  if (game.value.result_reason) {
+    rows.push({ label: 'Motivo', value: reasonLabel(game.value.result_reason) })
+  }
+
+  rows.push({ label: 'Tempo', value: timeControlLabel(game.value.time_control) })
+  rows.push({ label: 'Lances', value: String(total.value) })
+
+  if (typeof game.value.rating_delta === 'number') {
+    const delta = game.value.rating_delta
+
+    rows.push({
+      label: 'Variação de rating',
+      value: `${delta > 0 ? '+' : ''}${delta}`,
+    })
+  }
+
+  return rows
+})
+
 onMounted(load)
 </script>
 
 <template>
-  <div class="mx-auto max-w-5xl px-4 py-8">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-3xl font-extrabold">Replay</h1>
-        <p v-if="game" class="mt-2 text-muted-foreground">
-          {{ game.white_player?.name ?? 'Brancas' }} vs
-          {{ game.black_player?.name ?? 'Pretas' }} ·
-          {{ timeControlLabel(game.time_control) }}
-        </p>
-      </div>
+  <div v-if="loading" class="mx-auto max-w-xl px-4 py-16 text-center text-muted-foreground">
+    A carregar a partida…
+  </div>
 
-      <Button as-child variant="outline" class="border-foreground">
-        <RouterLink to="/history">Voltar ao histórico</RouterLink>
-      </Button>
+  <div v-else-if="error" class="mx-auto max-w-xl px-4 py-16 text-center">
+    <p class="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{{ error }}</p>
+    <Button as-child variant="outline" class="mt-5 border-foreground">
+      <RouterLink to="/history">Voltar ao histórico</RouterLink>
+    </Button>
+  </div>
+
+  <template v-else-if="game && replayState">
+    <div class="mx-auto max-w-[1440px] px-5 pt-8 sm:px-10">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-3xl font-extrabold">Replay</h1>
+          <p class="mt-2 text-muted-foreground">
+            {{ whiteName }} vs {{ blackName }} ·
+            {{ timeControlLabel(game.time_control) }}
+          </p>
+        </div>
+
+        <Button as-child variant="outline" class="border-foreground">
+          <RouterLink to="/history">Voltar ao histórico</RouterLink>
+        </Button>
+      </div>
     </div>
 
-    <p v-if="loading" class="mt-8 text-sm text-muted-foreground">A carregar…</p>
+    <MatchLayout
+      title="Partida"
+      :details="`${game.is_rated ? 'Ranked' : 'Casual'} · ${outcome}`"
+    >
+      <template #board>
+        <PlayerBar
+          :name="blackName"
+          :rating="blackRating"
+          :color="'black'"
+          :photo="game.black_player?.photo_url ?? null"
+        />
 
-    <p v-else-if="error" class="mt-8 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-      {{ error }}
-    </p>
-
-    <template v-else-if="game">
-      <div class="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <section>
-          <div class="grid grid-cols-8 overflow-hidden rounded-xl border-2 border-[#3F6630] shadow-sm">
-            <template v-for="(row, rowIndex) in current.board" :key="rowIndex">
-              <div
-                v-for="(cell, colIndex) in row"
-                :key="`${rowIndex}-${colIndex}`"
-                class="relative aspect-square"
-                :class="(rowIndex + colIndex) % 2 === 0 ? 'bg-[#7A9A5B]' : 'bg-[#F3E7C9]'"
-              >
-                <span
-                  v-if="cell"
-                  class="absolute inset-[18%] rounded-full shadow"
-                  :class="
-                    cell.color === 'white'
-                      ? 'border-2 border-[#B9A98A] bg-[#F8F3E6]'
-                      : 'border-2 border-black/40 bg-[#2E2A24]'
-                  "
-                />
-                <span
-                  v-if="cell?.king"
-                  class="absolute inset-0 grid place-items-center text-xl font-bold text-[#D4A017]"
-                >
-                  ♛
-                </span>
-              </div>
-            </template>
+        <div class="mx-auto mb-1 mt-2 flex max-w-[560px] justify-center">
+          <div
+            role="status"
+            aria-live="polite"
+            class="inline-flex max-w-full items-center gap-2 rounded-full border border-border bg-card px-5 py-2 text-sm font-bold text-muted-foreground shadow-sm"
+          >
+            <span class="truncate">{{ currentLabel }}</span>
           </div>
+        </div>
 
-          <div class="mt-4 flex flex-wrap items-center gap-3">
-            <Button variant="outline" class="border-foreground" :disabled="step === 0" @click="previous">
-              Anterior
-            </Button>
-            <Button variant="outline" class="border-foreground" :disabled="step >= total" @click="next">
-              Seguinte
-            </Button>
-            <span class="text-sm tabular-nums text-muted-foreground">
-              Lance {{ step }} / {{ total }}
-            </span>
-          </div>
-        </section>
+        <Board
+          player-color="white"
+          :network-state="replayState"
+          read-only
+          :show-status="false"
+          class="!my-1"
+        />
 
-        <aside class="rounded-xl border bg-card p-4">
-          <h2 class="text-lg font-bold">Partida</h2>
-          <dl class="mt-3 space-y-2 text-sm">
-            <div class="flex justify-between gap-3">
-              <dt class="text-muted-foreground">Resultado</dt>
-              <dd class="font-semibold">{{ outcome }}</dd>
-            </div>
-            <div class="flex justify-between gap-3">
-              <dt class="text-muted-foreground">Motivo</dt>
-              <dd class="font-semibold">{{ game.result_reason ?? '—' }}</dd>
-            </div>
-            <div class="flex justify-between gap-3">
-              <dt class="text-muted-foreground">Lances</dt>
-              <dd class="font-semibold">{{ game.moves?.length ?? 0 }}</dd>
-            </div>
-          </dl>
+        <PlayerBar
+          :name="whiteName"
+          :rating="whiteRating"
+          :color="'white'"
+          :photo="game.white_player?.photo_url ?? null"
+        />
 
-          <h3 class="mt-5 text-sm font-bold uppercase tracking-wide text-muted-foreground">Lances</h3>
-          <ol class="mt-2 max-h-72 space-y-1 overflow-auto text-sm">
-            <li
-              v-for="(frame, index) in frames.slice(1)"
-              :key="index"
-              class="cursor-pointer rounded px-2 py-1 tabular-nums"
-              :class="step === index + 1 ? 'bg-secondary font-bold text-primary' : 'hover:bg-secondary/60'"
-              @click="step = index + 1"
-            >
-              {{ index + 1 }}. {{ frame.color === 'white' ? 'Brancas' : 'Pretas' }}
-              {{ squareName(frame.move.path[0]) }}–{{ squareName(frame.move.path.at(-1)) }}
-            </li>
-          </ol>
-        </aside>
-      </div>
-    </template>
-  </div>
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="step === 0"
+            @click="goTo(0)"
+          >
+            Início
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="step === 0"
+            @click="previous"
+          >
+            Anterior
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="step >= total"
+            @click="next"
+          >
+            Seguinte
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="step >= total"
+            @click="goTo(total)"
+          >
+            Fim
+          </Button>
+          <span class="px-2 text-sm tabular-nums text-muted-foreground">
+            Lance {{ step }} / {{ total }}
+          </span>
+        </div>
+      </template>
+
+      <template #notice>
+        <div
+          v-if="game.result"
+          role="status"
+          class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
+        >
+          {{ outcome }}{{ game.result_reason ? ` (${reasonLabel(game.result_reason)})` : '' }}.
+        </div>
+      </template>
+
+      <section class="rounded-xl border bg-card p-5">
+        <h2 class="mb-2 text-base font-bold">Jogadas</h2>
+
+        <p v-if="movesList.length === 0" class="text-sm text-muted-foreground">
+          Esta partida não tem lances registados.
+        </p>
+
+        <div v-else class="history-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">N.º</th>
+                <th scope="col">Brancas</th>
+                <th scope="col">Pretas</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr v-for="row in moveRows" :key="row.number">
+                <th scope="row">{{ row.number }}</th>
+
+                <td :class="{ 'current-move': row.white && step === row.white.number }">
+                  <button
+                    v-if="row.white"
+                    type="button"
+                    class="move-button"
+                    :aria-current="step === row.white.number ? 'step' : undefined"
+                    @click="goTo(row.white.number)"
+                  >
+                    {{ formatMove(row.white) }}
+                  </button>
+                  <span v-else>—</span>
+                </td>
+
+                <td :class="{ 'current-move': row.black && step === row.black.number }">
+                  <button
+                    v-if="row.black"
+                    type="button"
+                    class="move-button"
+                    :aria-current="step === row.black.number ? 'step' : undefined"
+                    @click="goTo(row.black.number)"
+                  >
+                    {{ formatMove(row.black) }}
+                  </button>
+                  <span v-else>—</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <InfoCard title="Detalhes" :rows="infoRows" />
+    </MatchLayout>
+  </template>
 </template>
+
+<style scoped>
+.history-scroll {
+  max-height: 320px;
+  overflow: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 4px;
+  border-bottom: 1px solid #e5e7eb;
+  text-align: center;
+}
+
+.move-button {
+  width: 100%;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 3px 4px;
+  font: inherit;
+  color: inherit;
+}
+
+.move-button:hover {
+  background: #f3f4f6;
+}
+
+.move-button:focus-visible {
+  outline: 2px solid #4f7a35;
+  outline-offset: 1px;
+}
+
+.current-move {
+  background: #fef3c7;
+  font-weight: 600;
+}
+</style>

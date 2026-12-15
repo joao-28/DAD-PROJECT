@@ -13,6 +13,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useAPIStore } from '@/stores/api'
 import GameReplay from '@/components/checkers/GameReplay.vue'
 import MoveHistory from '@/components/checkers/MoveHistory.vue'
+import GameChat from '@/components/game/GameChat.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import handshakeIcon from '@/assets/handshake.svg'
 import redFlagIcon from '@/assets/red-flag-waving.svg'
@@ -53,7 +54,7 @@ const bottomColor = computed(() =>
 const playerName = (color) => {
   const player = gameStore.playerAt(color)
 
-  if (!player) return color === 'white' ? 'Brancas' : 'Pretas'
+  if (!player) return 'À espera de oponente'
 
   return `${player.name}${player.guest ? ' (convidado)' : ''}`
 }
@@ -452,7 +453,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (clockId !== null) clearInterval(clockId)
-  gameStore.leaveGame()
+  gameStore.detach()
 })
 
 // React to direct navigation between two games without remounting the page.
@@ -508,6 +509,7 @@ watch(
   <PlayerBar
     :name="playerName(topColor)"
     :time="reviewing ? null : topTime"
+    :color="topColor"
     :guest="playerGuest(topColor)"
     :admin="playerAdmin(topColor)"
     :photo="playerPhoto(topColor)"
@@ -553,6 +555,7 @@ watch(
   <PlayerBar
     :name="playerName(bottomColor)"
     :time="reviewing ? null : bottomTime"
+    :color="bottomColor"
     :guest="playerGuest(bottomColor)"
     :admin="playerAdmin(bottomColor)"
     :photo="playerPhoto(bottomColor)"
@@ -624,6 +627,8 @@ watch(
     </template>
 
     <MoveHistory :history="game.history ?? []" />
+
+    <GameChat :game-id="game.id" />
 
     <div
       v-if="isPlayer && game.joinCode"

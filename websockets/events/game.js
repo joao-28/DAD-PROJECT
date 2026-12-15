@@ -1,9 +1,12 @@
 import { getUser } from "../state/connection.js"
 import {
+    addChatMessage,
     cancelGame,
+    chatHistoryFor,
     claimAbandonedGame,
     colorOfUser,
     createGame,
+    findActiveGameForUser,
     findWaitingRankedGame,
     getGame,
     getGames,
@@ -25,6 +28,24 @@ import { appendRemoteMove, createRemoteGame, finishRemoteGame, getRemoteGame } f
 import { config } from "../config.js"
 
 const room = (gameID) => `game-${gameID}`
+const playersChatRoom = (gameID) => `game-${gameID}-players`
+const spectatorsChatRoom = (gameID) => `game-${gameID}-spectators`
+
+const joinPlayerChat = (socket, gameID) => {
+    socket.join(playersChatRoom(gameID))
+    socket.leave(spectatorsChatRoom(gameID))
+}
+
+const joinSpectatorChat = (socket, gameID) => {
+    socket.join(spectatorsChatRoom(gameID))
+    socket.leave(playersChatRoom(gameID))
+}
+
+const leaveGameRooms = (socket, gameID) => {
+    socket.leave(room(gameID))
+    socket.leave(playersChatRoom(gameID))
+    socket.leave(spectatorsChatRoom(gameID))
+}
 
 const emitLobby = (io) => {
     io.emit("games", serializeLobby())
@@ -149,6 +170,7 @@ export const handleGameEvents = (io, socket) => {
         })
 
         socket.join(room(game.id))
+        joinPlayerChat(socket, game.id)
         console.log(`[Game] ${user.name} created ${game.mode} game ${game.id}`)
 
         emitLobby(io)
@@ -221,6 +243,7 @@ export const handleGameEvents = (io, socket) => {
         }
 
         socket.join(room(game.id))
+        joinPlayerChat(socket, game.id)
 
         if (matched) {
             console.log(`[Ranked] ${user.name} matched into game ${game.id}`)
@@ -241,9 +264,7 @@ export const handleGameEvents = (io, socket) => {
         if (typeof ack !== "function") return
 
         const user = getUser(socket.id)
-        const game = user && getGames().find(
-            (g) => g.status === "playing" && colorOfUser(g, user) !== null,
-        )
+        const game = findActiveGameForUser(user)
 
         if (!game) {
             ack({ gameId: null })
@@ -252,7 +273,11 @@ export const handleGameEvents = (io, socket) => {
 
         const opponent = colorOfUser(game, user) === "white" ? game.black : game.white
 
-        ack({ gameId: game.id, opponent: opponent?.name })
+        ack({
+            gameId: game.id,
+            status: game.status,
+            opponent: opponent?.name ?? null,
+        })
     })
 
     socket.on("join-tournament-game", async (payload = {}, ack) => {
@@ -309,6 +334,7 @@ export const handleGameEvents = (io, socket) => {
         }
 
         socket.join(room(game.id))
+        joinPlayerChat(socket, game.id)
         emitGame(io, game)
 
         if (typeof ack === "function") {
@@ -349,6 +375,7 @@ export const handleGameEvents = (io, socket) => {
         const game = result.game
 
         socket.join(room(game.id))
+        joinPlayerChat(socket, game.id)
 
         if (result.joined) {
             console.log(`[Game] ${user.name} joined ${game.mode} game ${game.id}`)
@@ -395,6 +422,7 @@ export const handleGameEvents = (io, socket) => {
         const game = result.game
 
         socket.join(room(game.id))
+        joinPlayerChat(socket, game.id)
 
         if (result.joined) {
             console.log(`[Game] ${user.name} joined private game ${game.id}`)
@@ -420,7 +448,9 @@ export const handleGameEvents = (io, socket) => {
             return
         }
 
-        socket.leave(room(gameID))
+        if (gameID !== null) {
+            leaveGameRooms(socket, gameID)
+        }
         removeGame(gameID)
         emitLobby(io)
 
@@ -447,7 +477,7 @@ export const handleGameEvents = (io, socket) => {
         }
 
         if (gameID !== null) {
-            socket.leave(room(gameID))
+            leaveGameRooms(socket, gameID)
         }
 
         if (typeof ack === "function") {
@@ -474,10 +504,107 @@ export const handleGameEvents = (io, socket) => {
         }
 
         socket.join(room(game.id))
+
+        if (colorOfUser(game, user) !== null) {
+            joinPlayerChat(socket, game.id)
+        } else {
+            joinSpectatorChat(socket, game.id)
+        }
+
         socket.emit("game-change", serializeGame(game))
 
         if (typeof ack === "function") {
             ack({ ok: true, gameId: game.id })
+        }
+    })
+
+    socket.on("get-chat", (payload, ack) => {
+        if (typeof ack !== "function") return
+
+        const gameID = readGameID(payload)
+        const game = getGame(gameID)
+        const user = getUser(socket.id)
+
+        if (!game) {
+            ack({ ok: false, error: "game_not_found", message: "Partida não encontrada." })
+            return
+        }
+
+        if (!user) {
+            ack({ ok: false, error: "not_authenticated", message: "Entra na partida para ver o chat." })
+            return
+        }
+
+        const history = chatHistoryFor(game, user)
+
+        if (history.error) {
+            ack({ ok: false, error: history.error, message: "Esta partida é privada." })
+            return
+        }
+
+        ack({ ok: true, ...history })
+    })
+
+    let lastChatAt = 0
+
+    socket.on("chat-message", (payload = {}, ack) => {
+        const user = getUser(socket.id)
+        const gameID = readGameID(payload)
+        const game = getGame(gameID)
+
+        if (!game) {
+            const failure = { ok: false, error: "game_not_found", message: "Partida não encontrada." }
+            if (typeof ack === "function") ack(failure)
+            return
+        }
+
+        if (!user) {
+            const failure = { ok: false, error: "not_authenticated", message: "Entra na partida para conversar." }
+            if (typeof ack === "function") ack(failure)
+            return
+        }
+
+        if (!socket.rooms.has(room(game.id))) {
+            const failure = { ok: false, error: "not_in_game", message: "Entra na partida para conversar." }
+            if (typeof ack === "function") ack(failure)
+            return
+        }
+
+        const now = Date.now()
+        if (now - lastChatAt < 300) {
+            const failure = { ok: false, error: "rate_limited", message: "Espera um momento antes de enviar outra mensagem." }
+            if (typeof ack === "function") ack(failure)
+            return
+        }
+
+        const result = addChatMessage(game, user, payload.message)
+
+        if (result.error) {
+            const messages = {
+                login_required: "Entra na tua conta para conversar no chat.",
+                empty_message: "Escreve uma mensagem antes de enviar.",
+                message_too_long: "A mensagem é demasiado longa.",
+                game_not_public: "Esta partida é privada.",
+            }
+            const failure = {
+                ok: false,
+                error: result.error,
+                message: messages[result.error] ?? "Não foi possível enviar a mensagem.",
+            }
+            if (typeof ack === "function") ack(failure)
+            return
+        }
+
+        lastChatAt = now
+        const targetRoom =
+            result.channel === "players"
+                ? playersChatRoom(game.id)
+                : spectatorsChatRoom(game.id)
+
+        io.to(targetRoom).emit("chat-message", result.message)
+
+        if (typeof ack === "function") {
+            ack({ ok: true, message: result.message })
         }
     })
 

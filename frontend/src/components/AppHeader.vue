@@ -21,6 +21,7 @@ const links = computed(() => {
   const items = [
     { label: 'Torneios', to: '/tournaments' },
     { label: 'Assistir', to: '/watch' },
+    { label: 'Loja', to: '/shop' },
     { label: 'Ranking', to: '/ranking' },
   ]
 
@@ -35,6 +36,7 @@ const accountLinks = [
   { label: 'Perfil', to: '/profile' },
   { label: 'Carteira', to: '/wallet' },
   { label: 'Temas', to: '/themes' },
+  { label: 'Loja', to: '/shop' },
   { label: 'Histórico', to: '/history' },
   { label: 'Estatísticas', to: '/statistics' },
   { label: 'Definições', to: '/settings' },

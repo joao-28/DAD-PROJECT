@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BoardThemeController;
+use App\Http\Controllers\BugReportController;
 use App\Http\Controllers\CardFaceController;
 use App\Http\Controllers\FileController;
 use App\Http\Controllers\GameController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\LadderController;
 use App\Http\Controllers\PlatformSettingController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RatingHistoryController;
+use App\Http\Controllers\ShopController;
 use App\Http\Controllers\TournamentController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\WalletController;
@@ -29,6 +31,8 @@ Route::get('rating-history', [RatingHistoryController::class, 'index']);
 Route::get('tournaments', [TournamentController::class, 'index']);
 Route::get('tournaments/{tournament}', [TournamentController::class, 'show']);
 Route::get('games/{game}', [GameController::class, 'show']);
+Route::get('shop', [ShopController::class, 'index']);
+Route::post('bug-reports', [BugReportController::class, 'store'])->middleware('throttle:10,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('users/me', [ProfileController::class, 'show']);
@@ -56,6 +60,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('wallet/transactions', [WalletController::class, 'transactions']);
     Route::post('wallet/deposit', [WalletController::class, 'deposit']);
     Route::post('wallet/withdraw', [WalletController::class, 'withdraw']);
+
+    Route::post('shop/{shopItem}/purchase', [ShopController::class, 'purchase']);
+
+    Route::get('admin/bug-reports', [BugReportController::class, 'index']);
+    Route::patch('admin/bug-reports/{bugReport}', [BugReportController::class, 'update']);
 
     Route::get('admin/withdrawals', [WalletController::class, 'pendingWithdrawals']);
     Route::post('admin/withdrawals/{transaction}/approve', [WalletController::class, 'approveWithdrawal']);

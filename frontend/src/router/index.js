@@ -17,6 +17,8 @@ import SettingsPage from '@/pages/settings/SettingsPage.vue'
 import WalletPage from '@/pages/wallet/WalletPage.vue'
 import ThemesListPage from '@/pages/themes/ThemesListPage.vue'
 import ThemeEditorPage from '@/pages/themes/ThemeEditorPage.vue'
+import ShopPage from '@/pages/shop/ShopPage.vue'
+import ReportBugPage from '@/pages/support/ReportBugPage.vue'
 import TournamentsPage from '@/pages/tournaments/TournamentsPage.vue'
 import TournamentDetailsPage from '@/pages/tournaments/TournamentDetailsPage.vue'
 import NewTournamentPage from '@/pages/tournaments/NewTournamentPage.vue'
@@ -117,6 +119,16 @@ const router = createRouter({
       path: '/themes/:id',
       name: 'theme-editor',
       component: ThemeEditorPage,
+    },
+    {
+      path: '/shop',
+      name: 'shop',
+      component: ShopPage,
+    },
+    {
+      path: '/report-bug',
+      name: 'report-bug',
+      component: ReportBugPage,
     },
     { 
       path: '/game', 

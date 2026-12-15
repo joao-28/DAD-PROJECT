@@ -15,6 +15,8 @@ import {
   createMoveRecord,
 } from '@/lib/moveHistory'
 import { chooseBotMove } from '@/lib/bot'
+import { pieceAssetFor } from '@/lib/shopAssets'
+import { pieceToneStyle } from '@/lib/shop'
 import { useThemeStore } from '@/stores/theme'
 import { usePreferencesStore } from '@/stores/preferences'
 import { toast } from 'vue-sonner'
@@ -72,10 +74,20 @@ const cellStyle = (rowIndex, colIndex) => {
   const role = (rowIndex + colIndex) % 2 === 0 ? 'dark_square' : 'light_square'
   const image = themeStore.imageFor(role)
 
-  return image
-    ? { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
-    : undefined
+  if (image) {
+    return { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+  }
+
+  const color = themeStore.boardThemeColors?.[role]
+
+  return color ? { backgroundColor: color } : undefined
 }
+
+const boardStyle = computed(() => {
+  const frame = themeStore.boardThemeColors?.frame
+
+  return frame ? { borderColor: frame } : undefined
+})
 
 const pieceRole = (cell) => {
   if (cell.color === 'white') return cell.king ? 'white_king' : 'white_piece'
@@ -88,10 +100,37 @@ const pieceImage = (cell) => themeStore.imageFor(pieceRole(cell))
 const pieceStyle = (cell) => {
   const image = pieceImage(cell)
 
-  return image
-    ? { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
-    : undefined
+  if (image) {
+    return { backgroundImage: `url("${image}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+  }
+
+  const asset = pieceAssetFor(themeStore.pieceConfig, cell.color)
+
+  if (asset) {
+    return {
+      backgroundImage: `url("${asset}")`,
+      backgroundSize: 'contain',
+      backgroundPosition: 'center',
+      backgroundRepeat: 'no-repeat',
+    }
+  }
+
+  return pieceToneStyle(themeStore.pieceConfig, cell.color) ?? undefined
 }
+
+const isPieceArt = (cell) =>
+  !pieceImage(cell) && Boolean(pieceAssetFor(themeStore.pieceConfig, cell.color))
+
+const pieceFinishClass = computed(() => {
+  const finish = themeStore.pieceConfig?.finish
+
+  if (finish === 'glossy') return 'finish-glossy'
+  if (finish === 'wood') return 'finish-wood'
+
+  return ''
+})
+
+const crownSrc = () => themeStore.kingIconUrl ?? crownIcon
 
 const board = ref(generateBoard())
 const forca = ref(createForcaState(board.value))
@@ -855,7 +894,7 @@ defineExpose({ resign, isGameOver, history: activeHistory, turn: activeTurn, sta
     {{ forca.side === 'white' ? 'Brancas' : 'Pretas' }}:
     {{ forca.moves }}/12
   </p>
-  <div class="board">
+  <div class="board" :style="boardStyle">
     <div v-for="rowIndex in displayOrder" :key="rowIndex" class="board-row">
       <button
         v-for="colIndex in displayOrder"
@@ -885,13 +924,17 @@ defineExpose({ resign, isGameOver, history: activeHistory, turn: activeTurn, sta
           class="piece"
           :class="[
             displayBoard[rowIndex][colIndex].color,
-            { 'must-capture': isRequiredCapturePiece(rowIndex, colIndex) },
+            pieceFinishClass,
+            {
+              'piece-art': isPieceArt(displayBoard[rowIndex][colIndex]),
+              'must-capture': isRequiredCapturePiece(rowIndex, colIndex),
+            },
           ]"
           :style="pieceStyle(displayBoard[rowIndex][colIndex])"
         >
           <img
             v-if="displayBoard[rowIndex][colIndex].king && !pieceImage(displayBoard[rowIndex][colIndex])"
-            :src="crownIcon"
+            :src="crownSrc()"
             class="crown"
             alt=""
             draggable="false"
@@ -908,12 +951,16 @@ defineExpose({ resign, isGameOver, history: activeHistory, turn: activeTurn, sta
     >
       <span
         class="piece"
-        :class="animation.piece.color"
+        :class="[
+          animation.piece.color,
+          pieceFinishClass,
+          { 'piece-art': isPieceArt(animation.piece) },
+        ]"
         :style="pieceStyle(animation.piece)"
       >
         <img
           v-if="animation.piece.king && !pieceImage(animation.piece)"
-          :src="crownIcon"
+          :src="crownSrc()"
           class="crown"
           alt=""
           draggable="false"
@@ -1004,6 +1051,32 @@ defineExpose({ resign, isGameOver, history: activeHistory, turn: activeTurn, sta
   place-items: center;
   font-weight: bold;
   box-shadow: 0 3px 4px rgb(0 0 0 / 30%);
+}
+
+.piece.piece-art {
+  width: 82%;
+  height: 82%;
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.piece.finish-glossy {
+  background-image:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 55%), transparent 42%),
+    linear-gradient(145deg, rgb(255 255 255 / 22%), rgb(0 0 0 / 18%));
+  box-shadow:
+    inset 0 3px 5px rgb(255 255 255 / 35%),
+    inset 0 -4px 6px rgb(0 0 0 / 20%),
+    0 3px 4px rgb(0 0 0 / 30%);
+}
+
+.piece.finish-wood {
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgb(0 0 0 / 8%) 0 2px,
+    transparent 2px 7px
+  );
 }
 
 .piece.must-capture {

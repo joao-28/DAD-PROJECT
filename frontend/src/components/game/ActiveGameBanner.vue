@@ -85,8 +85,15 @@ onUnmounted(() => clearInterval(timer))
     class="mx-auto mt-4 flex max-w-[1200px] flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-card px-5 py-3"
   >
     <template v-if="playing">
-      <p class="font-semibold">Tens uma partida a decorrer contra {{ playing.opponent }}.</p>
-      <Button @click="router.push(`/game/${playing.gameId}`)">Voltar à partida</Button>
+      <p v-if="playing.status === 'waiting'" class="font-semibold">
+        Tens uma mesa à espera de oponente{{ playing.opponent ? ` contra ${playing.opponent}` : '' }}.
+      </p>
+      <p v-else class="font-semibold">
+        Tens uma partida a decorrer{{ playing.opponent ? ` contra ${playing.opponent}` : '' }}.
+      </p>
+      <Button @click="router.push(`/game/${playing.gameId}`)">
+        {{ playing.status === 'waiting' ? 'Voltar à mesa' : 'Voltar à partida' }}
+      </Button>
     </template>
 
     <template v-else>

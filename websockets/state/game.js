@@ -44,6 +44,12 @@ export const FIRST_MOVE_GRACE_SECONDS = 10
 // rating windows apply to them, both when creating and when joining a table.
 export const GUEST_RATING = 1000
 
+// In-game chat is kept in memory alongside the live game and capped so a long
+// match never grows without bound.
+export const CHAT_MAX_MESSAGES = 100
+export const CHAT_MAX_LENGTH = 300
+let currentChatMessageID = 0
+
 export const normalizeTimeControl = (value) => {
     return Object.hasOwn(TIME_CONTROLS, value) ? value : "rapid"
 }
@@ -253,6 +259,10 @@ export const createGame = ({
         startedAt: null,
         finishedAt: null,
         settled: false,
+        chat: {
+            players: [],
+            spectators: [],
+        },
     }
 
     game.forca = createForcaState(game.board)
@@ -271,6 +281,112 @@ export const getGames = () => [...games.values()]
 
 export const getPlayingGames = () =>
     [...games.values()].filter((game) => game.status === "playing")
+
+/**
+ * The game a player should be offered to return to: an active match first,
+ * otherwise a table still waiting for an opponent.
+ */
+export const findActiveGameForUser = (user) => {
+    if (!user?.id) {
+        return undefined
+    }
+
+    const mine = [...games.values()].filter(
+        (game) =>
+            (game.status === "playing" || game.status === "waiting") &&
+            colorOf(game, user) !== null,
+    )
+
+    return (
+        mine.find((game) => game.status === "playing") ??
+        mine.find((game) => game.status === "waiting")
+    )
+}
+
+const chatChannelFor = (game, user) => {
+    if (isPlayer(game, user)) {
+        return "players"
+    }
+
+    if (!game.isPublic) {
+        return null
+    }
+
+    return "spectators"
+}
+
+/**
+ * Adds a chat message for the players' private room or the spectators' room.
+ * Only registered users can write; guests may still read the spectator chat.
+ */
+export const addChatMessage = (game, user, text) => {
+    if (!game) {
+        return { error: "game_not_found" }
+    }
+
+    if (!user) {
+        return { error: "not_authenticated" }
+    }
+
+    if (user.guest) {
+        return { error: "login_required" }
+    }
+
+    const channel = chatChannelFor(game, user)
+
+    if (channel === null) {
+        return { error: "game_not_public" }
+    }
+
+    const message = String(text ?? "").trim()
+
+    if (message.length === 0) {
+        return { error: "empty_message" }
+    }
+
+    if (message.length > CHAT_MAX_LENGTH) {
+        return { error: "message_too_long" }
+    }
+
+    if (!game.chat) {
+        game.chat = { players: [], spectators: [] }
+    }
+
+    const record = {
+        id: ++currentChatMessageID,
+        gameId: game.id,
+        channel,
+        user: publicUser(user),
+        message,
+        sentAt: new Date().toISOString(),
+    }
+
+    const history = game.chat[channel]
+    history.push(record)
+
+    if (history.length > CHAT_MAX_MESSAGES) {
+        history.splice(0, history.length - CHAT_MAX_MESSAGES)
+    }
+
+    return { channel, message: record }
+}
+
+/**
+ * Returns only the room history this user is allowed to see: players never
+ * see their private room mixed with the spectators' chat and vice versa.
+ */
+export const chatHistoryFor = (game, user) => {
+    const channel = chatChannelFor(game, user)
+
+    if (channel === null) {
+        return { error: "game_not_public" }
+    }
+
+    return {
+        channel,
+        messages: [...(game.chat?.[channel] ?? [])],
+    }
+}
 
 /**
  * A ranked queue is a waiting ranked table. Pairing considers the format and

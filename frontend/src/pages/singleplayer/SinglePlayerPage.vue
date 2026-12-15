@@ -399,6 +399,7 @@ const swatchStyle = (id) =>
       <template #board>
         <PlayerBar
           :name="topName"
+          :color="topColor"
           :guest="!authStore.isLoggedIn"
           :admin="authStore.currentUser?.role === 'admin'"
           :show-avatar="mode !== 'bot'"
@@ -414,6 +415,7 @@ const swatchStyle = (id) =>
         />
         <PlayerBar
           :name="bottomName"
+          :color="bottomColor"
           :guest="!authStore.isLoggedIn"
           :admin="authStore.currentUser?.role === 'admin'"
           :photo="authStore.currentUser?.photo_url ?? null"

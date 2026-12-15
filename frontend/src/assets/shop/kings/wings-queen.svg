@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="asa-ouro" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3B0" />
+      <stop offset="45%" stop-color="#E5B83B" />
+      <stop offset="100%" stop-color="#8C6106" />
+    </linearGradient>
+    <linearGradient id="gema-rubi" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF6B8B" />
+      <stop offset="60%" stop-color="#C9184A" />
+      <stop offset="100%" stop-color="#590D22" />
+    </linearGradient>
+  </defs>
+
+  
+  <path d="M 27 30 C 18 18, 7 18, 4 25 C 9 26, 12 29, 8 33 C 13 33, 16 36, 12 40 C 18 40, 23 37, 27 34 Z" fill="url(#asa-ouro)" stroke="#634202" stroke-width="1.8" stroke-linejoin="round" />
+
+  
+  <path d="M 37 30 C 46 18, 57 18, 60 25 C 55 26, 52 29, 56 33 C 51 33, 48 36, 52 40 C 46 40, 41 37, 37 34 Z" fill="url(#asa-ouro)" stroke="#634202" stroke-width="1.8" stroke-linejoin="round" />
+
+  
+  <circle cx="32" cy="33" r="9.5" fill="url(#asa-ouro)" stroke="#634202" stroke-width="2" />
+  <polygon points="32,26.5 37.5,33 32,39.5 26.5,33" fill="url(#gema-rubi)" stroke="#4A081A" stroke-width="1.2" />
+  <polygon points="32,28.5 34.5,32 30,32" fill="#FFFFFF" opacity="0.65" />
+</svg>

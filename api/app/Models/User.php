@@ -93,6 +93,16 @@ class User extends Authenticatable
         return $this->hasMany(BoardTheme::class);
     }
 
+    public function shopPurchases(): HasMany
+    {
+        return $this->hasMany(ShopPurchase::class);
+    }
+
+    public function bugReports(): HasMany
+    {
+        return $this->hasMany(BugReport::class);
+    }
+
     public function gamesAsWhite(): HasMany
     {
         return $this->hasMany(Game::class, 'white_player_id');

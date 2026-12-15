@@ -98,6 +98,16 @@ const logout = () => {
       </section>
 
       <section class="mt-6 rounded-xl border bg-card p-5">
+        <h2 class="text-lg font-bold">Ajuda</h2>
+        <p class="mt-2 text-sm text-muted-foreground">
+          Encontraste um erro ou algo que não funciona como esperado? Envia-nos um relatório.
+        </p>
+        <Button as-child variant="outline" class="mt-4 border-foreground">
+          <RouterLink to="/report-bug">Reportar um bug</RouterLink>
+        </Button>
+      </section>
+
+      <section class="mt-6 rounded-xl border bg-card p-5">
         <h2 class="text-lg font-bold">Sessão</h2>
         <p class="mt-2 text-sm text-muted-foreground">
           Termina a sessão neste browser. Podes voltar a entrar quando quiseres.

@@ -2,6 +2,7 @@
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ref, onMounted, inject } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useSocketStore } from '@/stores/socket'
 
 const socket = inject('socket')
@@ -139,6 +140,29 @@ onMounted(async () => {
             <p class="text-foreground font-medium">{{ received }}</p>
             </div>
         </div>
+        </div>
+    </section>
+
+    <section class="bg-card rounded-lg shadow-sm border border-border overflow-hidden">
+        <div class="bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-4">
+        <h3 class="text-xl font-semibold text-white flex items-center gap-2">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+            </svg>
+            Apoio
+        </h3>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-4 p-6">
+        <div>
+            <p class="text-base font-semibold text-foreground">Encontraste um problema?</p>
+            <p class="mt-1 text-sm text-muted-foreground">
+            Reporta um bug para a equipa e ajuda-nos a melhorar a plataforma.
+            </p>
+        </div>
+        <Button as-child class="bg-[#4F7A35] text-white hover:bg-[#3E6129]">
+            <RouterLink to="/report-bug">Reportar um bug</RouterLink>
+        </Button>
         </div>
     </section>
     </div>

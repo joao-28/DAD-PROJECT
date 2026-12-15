@@ -60,6 +60,21 @@ const formatDate = (value) => {
   }).format(new Date(value))
 }
 
+const ratingDelta = (game) => {
+  const delta = game?.rating_delta
+
+  return typeof delta === 'number' && Number.isFinite(delta) ? delta : null
+}
+
+const formatRatingDelta = (delta) => `${delta > 0 ? '+' : ''}${delta} rating`
+
+const ratingTone = (delta) => {
+  if (delta > 0) return 'text-green-700'
+  if (delta < 0) return 'text-red-700'
+
+  return 'text-muted-foreground'
+}
+
 onMounted(load)
 </script>
 
@@ -127,7 +142,15 @@ onMounted(load)
             </p>
           </div>
 
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
+            <span
+              v-if="ratingDelta(game) !== null"
+              class="text-sm font-bold tabular-nums"
+              :class="ratingTone(ratingDelta(game))"
+              title="Variação do rating nesta partida"
+            >
+              {{ formatRatingDelta(ratingDelta(game)) }}
+            </span>
             <span class="text-sm font-bold" :class="outcome(game).tone">
               {{ outcome(game).label }}
             </span>

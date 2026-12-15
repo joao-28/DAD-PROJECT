@@ -372,6 +372,22 @@ export const useGameStore = defineStore('game', () => {
     reset()
   }
 
+  // Called when the page is left through navigation. Players keep their table
+  // on the server so they can resume it from the banner; spectators simply
+  // leave the room and stop receiving updates.
+  const detach = () => {
+    if (
+      spectating.value &&
+      myColor.value === null &&
+      activeGameID.value !== null &&
+      socket.connected
+    ) {
+      socket.emit('leave-game', { gameId: activeGameID.value })
+    }
+
+    reset()
+  }
+
   return {
     game,
     activeGameID,
@@ -399,6 +415,7 @@ export const useGameStore = defineStore('game', () => {
     respondDraw,
     cancelGame,
     leaveGame,
+    detach,
     clearError,
     reset,
   }

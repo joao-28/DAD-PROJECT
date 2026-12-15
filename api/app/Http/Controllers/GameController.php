@@ -11,6 +11,7 @@ use App\Models\Game;
 use App\Models\User;
 use App\Services\GameSettlementService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +26,12 @@ class GameController extends Controller
     {
         $user = $request->user();
         $query = Game::query()
-            ->with(['whitePlayer', 'blackPlayer', 'winner'])
+            ->with([
+                'whitePlayer',
+                'blackPlayer',
+                'winner',
+                'ratingHistories' => fn ($query) => $query->where('user_id', $user?->id ?? 0),
+            ])
             ->withCount('moves')
             ->latest('id');
 
@@ -150,9 +156,11 @@ class GameController extends Controller
             ->setStatusCode(201);
     }
 
-    public function show(Game $game)
+    public function show(Request $request, Game $game)
     {
         Gate::authorize('view', $game);
+
+        $user = $request->user() ?? Auth::guard('sanctum')->user();
 
         return new GameResource($game->load([
             'whitePlayer',
@@ -160,6 +168,7 @@ class GameController extends Controller
             'winner',
             'tournament',
             'moves.player',
+            'ratingHistories' => fn ($query) => $query->where('user_id', $user?->id ?? 0),
         ]));
     }
 
