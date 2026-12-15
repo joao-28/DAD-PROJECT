@@ -29,6 +29,18 @@ const errorMessage = (exception, fallback) => {
   return first ?? exception?.response?.data?.message ?? fallback
 }
 
+// Same calculation as the server, so the values match what is paid
+const prizeText = (percent, index) => {
+  const prize = tournament.value.prize_pool * percent / 100
+
+  // The two semi-final losers share third place
+  if (index === 2 && tournament.value.format === 'single_elimination') {
+    return `${Math.floor(prize / 2)} Ð cada`
+  }
+
+  return `${Math.floor(prize)} Ð`
+}
+
 const load = async () => {
   try {
     const response = await axios.get(`${apiBaseURL}/tournaments/${id}`)
@@ -69,6 +81,39 @@ const startTournament = async () => {
     toast.success('Torneio iniciado!')
   } catch (exception) {
     toast.error(errorMessage(exception, 'Não foi possível iniciar o torneio.'))
+  } finally {
+    saving.value = false
+  }
+}
+
+const cancelTournament = async () => {
+  if (!window.confirm('Cancelar o torneio e devolver as entradas?')) return
+
+  saving.value = true
+
+  try {
+    const response = await axios.post(`${apiBaseURL}/tournaments/${id}/cancel`)
+    tournament.value = response.data.data
+    toast.success('Torneio cancelado.')
+    await refreshWallet()
+  } catch (exception) {
+    toast.error(errorMessage(exception, 'Não foi possível cancelar o torneio.'))
+  } finally {
+    saving.value = false
+  }
+}
+
+const deleteTournament = async () => {
+  if (!window.confirm('Eliminar o torneio? Não é possível anular.')) return
+
+  saving.value = true
+
+  try {
+    await axios.delete(`${apiBaseURL}/tournaments/${id}`)
+    toast.success('Torneio eliminado.')
+    router.push('/tournaments')
+  } catch (exception) {
+    toast.error(errorMessage(exception, 'Não foi possível eliminar o torneio.'))
   } finally {
     saving.value = false
   }
@@ -115,7 +160,7 @@ onMounted(() => {
         <p>
           Prémios:
           <span v-for="(percent, index) in tournament.payout_scheme" :key="index" class="mr-3">
-            {{ index + 1 }}.º {{ percent }}%
+            {{ index + 1 }}.º {{ prizeText(percent, index) }}
           </span>
         </p>
 
@@ -144,14 +189,39 @@ onMounted(() => {
         </div>
       </section>
 
-      <Button
-        v-if="tournament.status === 'registration' && authStore.currentUser?.role === 'admin'"
-        size="lg"
-        :disabled="saving"
-        @click="startTournament"
-      >
-        Iniciar torneio
-      </Button>
+      <p v-if="tournament.status === 'cancelled'" class="font-semibold">
+        Este torneio foi cancelado.
+      </p>
+
+      <section v-if="authStore.currentUser?.role === 'admin'" class="rounded-xl border bg-card p-5">
+        <h2 class="mb-3 font-bold">Administração</h2>
+        <div class="flex flex-wrap gap-3">
+          <Button
+            v-if="tournament.status === 'registration'"
+            :disabled="saving"
+            @click="startTournament"
+          >
+            Iniciar torneio
+          </Button>
+          <Button
+            v-if="['draft', 'registration', 'running'].includes(tournament.status)"
+            variant="outline"
+            :disabled="saving"
+            @click="cancelTournament"
+          >
+            Cancelar torneio
+          </Button>
+          <Button
+            v-if="tournament.status === 'cancelled' || (tournament.status !== 'finished' && tournament.status !== 'running' && tournament.participants.length === 0)"
+            variant="outline"
+            class="text-red-600"
+            :disabled="saving"
+            @click="deleteTournament"
+          >
+            Eliminar
+          </Button>
+        </div>
+      </section>
 
       <section v-if="tournament.games?.length" class="rounded-xl border bg-card p-5">
         <h2 class="mb-2 font-bold">Partidas</h2>

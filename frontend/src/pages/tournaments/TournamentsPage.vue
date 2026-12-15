@@ -3,6 +3,10 @@ import { inject, ref, watch } from 'vue'
 import axios from 'axios'
 import FilterTabs from '@/components/FilterTabs.vue'
 import { RouterLink } from 'vue-router'
+import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
 
 const apiBaseURL = inject('apiBaseURL')
 
@@ -11,6 +15,7 @@ const statuses = {
   'Abertos': 'registration',
   'A decorrer': 'running',
   'Terminados': 'finished',
+  'Cancelados': 'cancelled',
 }
 
 const tab = ref('Abertos')
@@ -45,6 +50,10 @@ watch(tab, load, { immediate: true })
 <template>
   <div class="mx-auto flex max-w-[1200px] flex-col gap-5 p-5 sm:p-10">
     <h1 class="text-3xl font-extrabold">Torneios</h1>
+
+    <Button v-if="authStore.currentUser?.role === 'admin'" as-child class="self-start">
+      <RouterLink to="/tournaments/new">Criar torneio</RouterLink>
+    </Button>
 
     <FilterTabs v-model="tab" :options="Object.keys(statuses)" />
 

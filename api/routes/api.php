@@ -46,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('games', [GameController::class, 'index']);
     Route::get('stats', [GameController::class, 'stats']);
+    Route::get('ladder/me', [LadderController::class, 'me']);
     Route::post('games', [GameController::class, 'store']);
     Route::get('games/{game}/moves', [GameController::class, 'moves']);
     Route::post('games/{game}/moves', [GameController::class, 'storeMove']);
@@ -68,6 +69,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('tournaments/{tournament}/register', [TournamentController::class, 'register']);
     Route::delete('tournaments/{tournament}/register', [TournamentController::class, 'unregister']);
     Route::post('tournaments/{tournament}/start', [TournamentController::class, 'start']);
+    Route::post('tournaments/{tournament}/cancel', [TournamentController::class, 'cancel']);
 
     Route::apiResource('users', UserController::class);
     Route::patch('users/{user}/photo-url', [UserController::class, 'patchPhotoURL']);

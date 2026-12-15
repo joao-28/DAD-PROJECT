@@ -47,6 +47,33 @@ class TournamentService
         });
     }
 
+    public function cancel(Tournament $tournament): void
+    {
+        if (! in_array($tournament->status, ['draft', 'registration', 'running'], true)) {
+            $this->fail('This tournament can no longer be cancelled.');
+        }
+
+        DB::transaction(function () use ($tournament): void {
+            if ($tournament->entry_fee > 0) {
+                foreach ($tournament->participants()->with('user')->get() as $participant) {
+                    $this->wallets->credit(
+                        $participant->user,
+                        $tournament->entry_fee,
+                        'refund',
+                        'Tournament cancelled: '.$tournament->name,
+                        ['tournament_id' => $tournament->id],
+                    );
+                }
+            }
+
+            $tournament->games()->where('status', 'pending')
+                ->update(['status' => 'aborted', 'result_reason' => 'tournament_cancelled']);
+
+            $tournament->participants()->update(['status' => 'cancelled']);
+            $tournament->update(['status' => 'cancelled', 'prize_pool' => 0]);
+        });
+    }
+
     /**
      * Called every time a tournament game finishes.
      */

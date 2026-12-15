@@ -24,8 +24,13 @@ class TournamentController extends Controller
 
     public function index(Request $request)
     {
+        $userId = $request->user('sanctum')?->id;
+
         $query = Tournament::query()
             ->withCount('participants')
+            ->withExists([
+                'participants as is_registered' => fn ($query) => $query->where('user_id', $userId),
+            ])
             ->orderByDesc('starts_at');
 
         foreach (['status', 'format', 'time_control'] as $filter) {
@@ -42,6 +47,15 @@ class TournamentController extends Controller
         Gate::authorize('update', $tournament); // admins only
 
         $service->start($tournament);
+
+        return $this->show($tournament);
+    }
+
+    public function cancel(Tournament $tournament, TournamentService $service)
+    {
+        Gate::authorize('update', $tournament);
+
+        $service->cancel($tournament);
 
         return $this->show($tournament);
     }
@@ -87,6 +101,15 @@ class TournamentController extends Controller
     public function destroy(Tournament $tournament)
     {
         Gate::authorize('delete', $tournament);
+
+        $locked = in_array($tournament->status, ['running', 'finished'], true)
+                       || ($tournament->status !== 'cancelled' && $tournament->participants()->exists());
+
+        if ($locked) {
+            throw ValidationException::withMessages([
+                'tournament' => ['Only cancelled or empty tournaments can be deleted.'],
+            ]);
+        }
 
         $tournament->delete();
 
