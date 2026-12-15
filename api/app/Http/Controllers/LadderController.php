@@ -56,4 +56,22 @@ class LadderController extends Controller
 
         return LadderEntryResource::collection($paginator);
     }
+
+    public function me(Request $request): array
+    {
+        $user = $request->user();
+    
+        $position = User::query()
+            ->where(fn ($query) => $query
+                ->where('rating', '>', $user->rating)
+                ->orWhere(fn ($query) => $query
+                    ->where('rating', $user->rating)
+                    ->where('id', '<', $user->id)))
+            ->count() + 1;
+    
+        return [
+            'position' => $position,
+            'rating' => (int) $user->rating,
+        ];
+    }
 }

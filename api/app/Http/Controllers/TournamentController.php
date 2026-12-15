@@ -24,8 +24,13 @@ class TournamentController extends Controller
 
     public function index(Request $request)
     {
+        $userId = $request->user('sanctum')?->id;
+    
         $query = Tournament::query()
             ->withCount('participants')
+            ->withExists([
+                'participants as is_registered' => fn ($query) => $query->where('user_id', $userId),
+            ])
             ->orderByDesc('starts_at');
 
         foreach (['status', 'format', 'time_control'] as $filter) {

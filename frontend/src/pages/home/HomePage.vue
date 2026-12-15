@@ -1,27 +1,105 @@
 <script setup>
+import { computed, inject, onMounted, ref, watch } from 'vue'
+import axios from 'axios'
 import { RouterLink } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
+import { useSocketStore } from '@/stores/socket'
+import { useAuthStore } from '@/stores/auth'
 
-// Example data, to be replaced by API results later
-const liveGames = [
-  { label: 'Rui_M (1612) vs Ana_P (1588)', value: '37 a ver' },
-  { label: 'Tiago_L (1490) vs Bot nível 3', value: 'casual' },
-  { label: 'Inês_C (1701) vs Pedro_S (1675)', value: '112 a ver' },
+const apiBaseURL = inject('apiBaseURL')
+const socketStore = useSocketStore()
+const authStore = useAuthStore()
+const modeLabels = { ranked: 'ranked', tournament: 'torneio' }
+const mineFirst = (rows) => [
+  ...rows.filter((row) => row.bold),
+  ...rows.filter((row) => !row.bold),
 ]
+const isMe = (player) => {
+  const me = authStore.currentUser
+  return Boolean(me) && Boolean(player) && !player.guest && String(player.id) === String(me.id)
+}
 
-const tournaments = [
-  { label: 'Taça de Inverno · 8 jogadores', value: 'Entrada 10 Ð' },
-  { label: 'Open de Leiria · 16 jogadores', value: 'Entrada 20 Ð' },
-  { label: 'Semanal Blitz · 8 jogadores', value: 'Entrada 5 Ð' },
-]
+const liveGames = computed(() => {
+  const rows = socketStore.lobby
+    .filter((game) => game.status === 'playing')
+    .map((game) => ({
+      label: `${game.players.white?.name} vs ${game.players.black?.name}`,
+      value: modeLabels[game.mode] ?? 'casual',
+      bold: isMe(game.players.white) || isMe(game.players.black),
+    }))
 
-const ranking = [
-  { label: '1. Ana_P', value: '1788' },
-  { label: '2. Inês_C', value: '1701' },
-  { label: '3. Pedro_S', value: '1675' },
-]
+  return mineFirst(rows).slice(0, 3)
+})
+const openTournaments = ref([])
+const tournaments = computed(() => {
+  const rows = openTournaments.value.map((t) => ({
+    label: `${t.name} · ${t.max_players} jogadores`,
+    value: t.entry_fee > 0 ? `Entrada ${t.entry_fee} Ð` : 'Grátis',
+    bold: t.is_registered === true,
+  }))
+
+  return mineFirst(rows).slice(0, 3)
+})
+const loadTournaments = async () => {
+  try {
+    const response = await axios.get(`${apiBaseURL}/tournaments`, {
+      params: { status: 'registration' },
+    })
+    openTournaments.value = response.data.data
+  } catch {
+    // The card stays empty if the API is down
+  }
+}
+const topEntries = ref([])
+const myPosition = ref(null)
+
+const ranking = computed(() => {
+  const me = authStore.currentUser
+
+  const rows = topEntries.value.map((entry) => ({
+    label: `${entry.position}. ${entry.user.name}`,
+    value: String(entry.rating),
+    bold: me?.id === entry.user.id,
+  }))
+
+  if (me && myPosition.value && myPosition.value.position > 3) {
+    rows.push({
+      label: `${myPosition.value.position}. ${me.name}`,
+      value: String(myPosition.value.rating),
+      bold: true,
+    })
+  }
+  return rows
+})
+
+watch(
+  () => authStore.currentUser,
+  async (me) => {
+    loadTournaments()
+    myPosition.value = null
+    if (!me) return
+
+    try {
+      const { data } = await axios.get(`${apiBaseURL}/ladder/me`)
+      myPosition.value = data
+    } catch {
+      // No personal row if the request fails
+    }
+  },
+  { immediate: true },
+)
+
+onMounted(async () => {
+  socketStore.refreshLobby()
+  try {
+    const ladderResponse = await axios.get(`${apiBaseURL}/ladder`)
+    topEntries.value = ladderResponse.data.data.slice(0, 3)
+  } catch {
+    // The cards simply stay empty if the API is down
+  }
+})
 </script>
 
 <template>
@@ -53,9 +131,9 @@ const ranking = [
     </section>
 
     <section class="grid gap-5 grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
-      <InfoCard title="Em direto" :rows="liveGames" />
-      <InfoCard title="Torneios abertos" :rows="tournaments" />
-      <InfoCard title="Ranking" :rows="ranking" />
+      <InfoCard title="Em direto" :rows="liveGames" empty="Sem partidas a decorrer." />
+      <InfoCard title="Torneios abertos" :rows="tournaments" empty="Sem torneios abertos." />
+      <InfoCard title="Ranking" :rows="ranking" empty="Ainda sem jogadores." />
     </section>
   </div>
 </template>

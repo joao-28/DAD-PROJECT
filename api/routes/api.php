@@ -46,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('games', [GameController::class, 'index']);
     Route::get('stats', [GameController::class, 'stats']);
+    Route::get('ladder/me', [LadderController::class, 'me']);
     Route::post('games', [GameController::class, 'store']);
     Route::get('games/{game}/moves', [GameController::class, 'moves']);
     Route::post('games/{game}/moves', [GameController::class, 'storeMove']);
