@@ -68,10 +68,23 @@ class ShopSeeder extends Seeder
             ],
             [
                 'type' => 'pieces',
+                'key' => 'pieces-basic',
+                'name' => 'Peças básicas',
+                'description' => 'As peças brancas e pretas originais, sem acabamento extra.',
+                'price' => 0,
+                'config' => [
+                    'finish' => 'flat',
+                    'white' => ['background' => '#F8FCF4', 'border' => '#B9CFA6', 'color' => '#1F2A1B'],
+                    'black' => ['background' => '#26351F', 'border' => '#172012', 'color' => '#FFFFFF'],
+                ],
+                'sort' => 105,
+            ],
+            [
+                'type' => 'pieces',
                 'key' => 'pieces-classical',
                 'name' => 'Peças clássicas',
-                'description' => 'O estilo original das peças, em madeira e marfim.',
-                'price' => 0,
+                'description' => 'Peças em madeira e marfim com um ar tradicional.',
+                'price' => 100,
                 'config' => [
                     'asset' => 'classical',
                 ],
@@ -123,10 +136,21 @@ class ShopSeeder extends Seeder
             ],
             [
                 'type' => 'king',
+                'key' => 'king-original',
+                'name' => 'Coroa original',
+                'description' => 'A coroa original das damas.',
+                'price' => 0,
+                'config' => [
+                    'svg' => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64"><path d="M 10 44 L 7 22 L 21 32 L 32 16 L 43 32 L 57 22 L 54 44 Z" fill="#F2B705" stroke="#B38600" stroke-width="2.5" stroke-linejoin="round" /><rect x="10" y="48" width="44" height="6" rx="3" fill="#F2B705" stroke="#B38600" stroke-width="2" /></svg>',
+                ],
+                'sort' => 205,
+            ],
+            [
+                'type' => 'king',
                 'key' => 'king-crown',
                 'name' => 'Coroa dourada',
                 'description' => 'A coroa clássica das damas.',
-                'price' => 0,
+                'price' => 100,
                 'config' => [
                     'asset' => 'crown',
                 ],
@@ -221,8 +245,8 @@ class ShopSeeder extends Seeder
             );
         }
 
-        // Piece styles and king icons now come from the provided SVG set. Hide
-        // older generated entries so they no longer appear in the shop.
+        // Hide entries that are not part of the current catalogue so they no
+        // longer appear in the shop.
         ShopItem::query()
             ->whereIn('type', ['pieces', 'king'])
             ->whereNotIn('key', array_column($items, 'key'))

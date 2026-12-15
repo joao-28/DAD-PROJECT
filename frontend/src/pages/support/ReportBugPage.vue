@@ -119,17 +119,11 @@ const reportAnother = () => {
 
 <template>
   <div class="mx-auto max-w-2xl px-4 py-8">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="text-3xl font-extrabold">Reportar um bug</h1>
-        <p class="mt-2 text-muted-foreground">
-          Encontraste um problema? Descreve o que aconteceu para o podermos corrigir.
-        </p>
-      </div>
-
-      <Button as-child variant="outline" class="border-foreground">
-        <RouterLink to="/settings">Definições</RouterLink>
-      </Button>
+    <div>
+      <h1 class="text-3xl font-extrabold">Reportar um bug</h1>
+      <p class="mt-2 text-muted-foreground">
+        Encontraste um problema? Descreve o que aconteceu para o podermos corrigir.
+      </p>
     </div>
 
     <section
