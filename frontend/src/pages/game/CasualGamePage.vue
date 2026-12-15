@@ -1,11 +1,13 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import axios from 'axios'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
 import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
+import GameResultDialog from '@/components/game/GameResultDialog.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 import { timeControlLabel, useGameStore } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
@@ -18,6 +20,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import handshakeIcon from '@/assets/handshake.svg'
 import redFlagIcon from '@/assets/red-flag-waving.svg'
 
+const apiBaseURL = inject('apiBaseURL')
 const route = useRoute()
 const router = useRouter()
 const socketStore = useSocketStore()
@@ -32,11 +35,24 @@ let clockId = null
 const game = computed(() => gameStore.game)
 const reviewing = ref(false)
 const resignOpen = ref(false)
+const resultDismissed = ref(false)
+const ratingDelta = ref(null)
+let ratingTimer = null
 
 watch(
   [() => game.value?.id, () => game.value?.status],
-  () => {
+  ([id, status], previous) => {
     reviewing.value = false
+
+    if (id !== previous?.[0] || status !== 'finished') {
+      resultDismissed.value = false
+      ratingDelta.value = null
+
+      if (ratingTimer !== null) {
+        clearTimeout(ratingTimer)
+        ratingTimer = null
+      }
+    }
   },
 )
 const myColor = computed(() => gameStore.myColor)
@@ -268,6 +284,121 @@ const resultText = computed(() => {
     : `Perdeste${suffix}.`
 })
 
+const capitalize = (text) => (text ? `${text[0].toUpperCase()}${text.slice(1)}` : '')
+
+const resultOutcome = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return 'win'
+  if (state.result === 'draw') return 'draw'
+  if (!isPlayer.value) return 'neutral'
+
+  return state.winner === myColor.value ? 'win' : 'loss'
+})
+
+const resultTitle = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return ''
+  if (state.result === 'draw') return 'Empate'
+
+  if (!isPlayer.value) {
+    return state.winner === 'white' ? 'Vitória das Brancas' : 'Vitória das Pretas'
+  }
+
+  return state.winner === myColor.value ? 'Vitória' : 'Derrota'
+})
+
+const resultSubtitle = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return ''
+  if (state.result === 'draw') return 'A partida terminou em igualdade.'
+
+  if (!isPlayer.value) {
+    return state.winner === 'white'
+      ? 'As brancas venceram a partida.'
+      : 'As pretas venceram a partida.'
+  }
+
+  return state.winner === myColor.value ? 'Ganhaste a partida!' : 'Perdeste a partida.'
+})
+
+const resultReason = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished' || !state.resultReason) return ''
+
+  return capitalize(reasonLabel(state.resultReason))
+})
+
+const resultStats = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return []
+
+  const stats = [
+    { label: 'Jogadas', value: String(state.moves ?? 0) },
+    { label: 'Tempo', value: timeControlLabel(state.timeControl) },
+  ]
+
+  if (isPlayer.value) {
+    stats.push({ label: 'Oponente', value: playerName(gameStore.opponentColor) })
+  } else {
+    stats.push({ label: 'Brancas', value: playerName('white') })
+    stats.push({ label: 'Pretas', value: playerName('black') })
+  }
+
+  return stats
+})
+
+const closeResult = () => {
+  resultDismissed.value = true
+}
+
+const reviewFromResult = () => {
+  resultDismissed.value = true
+  reviewing.value = true
+}
+
+const loadRatingDelta = (gameID) => {
+  if (ratingTimer !== null) clearTimeout(ratingTimer)
+
+  let attempts = 0
+
+  const attempt = async () => {
+    if (
+      !game.value ||
+      Number(game.value.id) !== Number(gameID) ||
+      game.value.status !== 'finished'
+    ) {
+      return
+    }
+
+    try {
+      const response = await axios.get(`${apiBaseURL}/games/${gameID}`)
+      const data = response.data.data ?? response.data
+      const delta = data?.rating_delta
+
+      if (delta !== null && delta !== undefined) {
+        ratingDelta.value = Number(delta)
+
+        return
+      }
+    } catch {
+      // A partida pode ainda estar a ser liquidada no servidor.
+    }
+
+    attempts += 1
+
+    if (attempts < 4) {
+      ratingTimer = setTimeout(attempt, 800)
+    }
+  }
+
+  ratingTimer = setTimeout(attempt, 500)
+}
+
 const statusMessage = computed(() => {
   const state = game.value
 
@@ -418,6 +549,10 @@ const backToLobby = () => {
   router.push(target)
 }
 
+const leaveFromResult = () => {
+  backToLobby()
+}
+
 const enter = async () => {
   const id = Number(route.params.id)
 
@@ -453,6 +588,12 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (clockId !== null) clearInterval(clockId)
+
+  if (ratingTimer !== null) {
+    clearTimeout(ratingTimer)
+    ratingTimer = null
+  }
+
   gameStore.detach()
 })
 
@@ -477,15 +618,22 @@ watch(
 watch(
   () => gameStore.isFinished,
   async (finished) => {
-  if (!finished || !isRanked.value || !authStore.isLoggedIn) return
+    if (!finished) return
 
-  try {
-    const response = await apiStore.getAuthUser()
-    authStore.currentUser = response.data.data ?? response.data
-  } catch {
-    // The result is already settled; a stale display is not fatal.
-  }
-})
+    if (isRanked.value && isPlayer.value && authStore.isLoggedIn && game.value?.id) {
+      loadRatingDelta(game.value.id)
+    }
+
+    if (!isRanked.value || !authStore.isLoggedIn) return
+
+    try {
+      const response = await apiStore.getAuthUser()
+      authStore.currentUser = response.data.data ?? response.data
+    } catch {
+      // The result is already settled; a stale display is not fatal.
+    }
+  },
+)
 </script>
 
 <template>
@@ -694,5 +842,20 @@ watch(
     :open="resignOpen"
     @confirm="confirmResign"
     @cancel="resignOpen = false"
+  />
+
+  <GameResultDialog
+    :open="game?.status === 'finished' && !resultDismissed"
+    :outcome="resultOutcome"
+    :title="resultTitle"
+    :subtitle="resultSubtitle"
+    :reason="resultReason"
+    :stats="resultStats"
+    :rating-delta="ratingDelta"
+    primary-label="Rever o jogo"
+    secondary-label="Voltar ao lobby"
+    @close="closeResult"
+    @primary="reviewFromResult"
+    @secondary="leaveFromResult"
   />
 </template>

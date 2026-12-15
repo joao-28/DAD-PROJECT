@@ -1,9 +1,10 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
+import GameResultDialog from '@/components/game/GameResultDialog.vue'
 import MoveHistory from '@/components/checkers/MoveHistory.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
@@ -53,7 +54,9 @@ const customMinutes = ref(10)
 const customIncrement = ref(0)
 const gameStarted = ref(false)
 const boardRef = ref(null)
+const boardKey = ref(0)
 const resignOpen = ref(false)
+const resultDismissed = ref(false)
 
 const selectedPreset = computed(() =>
   presets.find((item) => item.id === preset.value),
@@ -168,10 +171,14 @@ const startGame = () => {
         : 'black'
       : colorChoice.value
 
+  resultDismissed.value = false
+  boardKey.value += 1
   gameStarted.value = true
 }
 
 const backToSetup = () => {
+  resultDismissed.value = false
+  boardKey.value += 1
   gameStarted.value = false
 }
 
@@ -195,6 +202,103 @@ const swatchStyle = (id) =>
   id === 'random'
     ? 'background: linear-gradient(90deg, #F8FCF4 0 50%, #26351F 50% 100%);'
     : null
+
+const drawReasonLabels = {
+  threefold_repetition: 'Repetição de posição',
+  twenty_moves: 'Regra dos 20 lances',
+  forca: 'Regra da forçada',
+}
+
+const showResult = computed(
+  () =>
+    gameStarted.value &&
+    !resultDismissed.value &&
+    Boolean(boardRef.value?.isGameOver),
+)
+
+const resultOutcome = computed(() => {
+  const board = boardRef.value
+
+  if (!board) return 'win'
+  if (board.drawReason) return 'draw'
+  if (mode.value === 'local') return 'neutral'
+
+  return board.winner === playerColor.value ? 'win' : 'loss'
+})
+
+const resultTitle = computed(() => {
+  const board = boardRef.value
+
+  if (!board) return ''
+  if (board.drawReason) return 'Empate'
+
+  if (mode.value === 'local') {
+    return board.winner === 'white' ? 'Vitória das Brancas' : 'Vitória das Pretas'
+  }
+
+  return board.winner === playerColor.value ? 'Vitória' : 'Derrota'
+})
+
+const resultSubtitle = computed(() => {
+  const board = boardRef.value
+
+  if (!board) return ''
+  if (board.drawReason) return 'A partida terminou em igualdade.'
+
+  if (mode.value === 'local') {
+    return board.winner === 'white'
+      ? 'As brancas venceram a partida.'
+      : 'As pretas venceram a partida.'
+  }
+
+  return board.winner === playerColor.value
+    ? 'Ganhaste ao bot!'
+    : 'O bot venceu a partida.'
+})
+
+const resultReason = computed(() => {
+  const reason = boardRef.value?.drawReason
+
+  return reason ? (drawReasonLabels[reason] ?? reason) : ''
+})
+
+const resultStats = computed(() => {
+  const stats = [
+    { label: 'Jogadas', value: String(boardRef.value?.history?.length ?? 0) },
+    { label: 'Tempo', value: timeSummary.value },
+  ]
+
+  if (mode.value === 'bot') {
+    stats.push({
+      label: 'Dificuldade',
+      value: selectedDifficulty.value?.label ?? '—',
+    })
+  } else {
+    stats.push({ label: 'Modo', value: '2 jogadores' })
+  }
+
+  return stats
+})
+
+const closeResult = () => {
+  resultDismissed.value = true
+}
+
+const rematch = () => {
+  resultDismissed.value = false
+  boardKey.value += 1
+}
+
+const backToSetupFromResult = () => {
+  backToSetup()
+}
+
+watch(
+  () => boardRef.value?.isGameOver,
+  (over) => {
+    if (over) resultDismissed.value = false
+  },
+)
 </script>
 
 <template>
@@ -405,6 +509,7 @@ const swatchStyle = (id) =>
           :show-avatar="mode !== 'bot'"
         />
         <Board
+          :key="boardKey"
           ref="boardRef"
           :player-color="playerColor"
           :mode="mode"
@@ -447,6 +552,20 @@ const swatchStyle = (id) =>
       :open="resignOpen"
       @confirm="confirmResign"
       @cancel="resignOpen = false"
+    />
+
+    <GameResultDialog
+      :open="showResult"
+      :outcome="resultOutcome"
+      :title="resultTitle"
+      :subtitle="resultSubtitle"
+      :reason="resultReason"
+      :stats="resultStats"
+      primary-label="Jogar novamente"
+      secondary-label="Voltar à escolha"
+      @close="closeResult"
+      @primary="rematch"
+      @secondary="backToSetupFromResult"
     />
   </div>
 </template>

@@ -69,8 +69,14 @@ const load = async () => {
   try {
     const response = await axios.get(`${apiBaseURL}/shop`)
     items.value = response.data.data ?? []
+  } catch {
+    error.value = 'Não foi possível carregar a loja.'
+  } finally {
+    loading.value = false
+  }
 
-    if (authStore.isLoggedIn) {
+  if (authStore.isLoggedIn) {
+    try {
       const walletResponse = await axios.get(`${apiBaseURL}/wallet`)
       const wallet = walletResponse.data.data ?? walletResponse.data
 
@@ -79,11 +85,9 @@ const load = async () => {
       if (authStore.currentUser) {
         authStore.currentUser.wallet = wallet
       }
+    } catch {
+      // O saldo em cache continua visível mesmo que a carteira falhe.
     }
-  } catch {
-    error.value = 'Não foi possível carregar a loja.'
-  } finally {
-    loading.value = false
   }
 }
 

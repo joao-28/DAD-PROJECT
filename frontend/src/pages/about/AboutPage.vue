@@ -65,7 +65,7 @@ onMounted(async () => {
     </div>
 
     <section class="bg-card rounded-lg shadow-sm border border-border overflow-hidden">
-        <div class="bg-gradient-to-r from-emerald-500 to-emerald-600 px-6 py-4">
+        <div class="bg-emerald-700 px-6 py-4">
         <h3 class="text-xl font-semibold text-white flex items-center gap-2">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -95,7 +95,7 @@ onMounted(async () => {
     </section>
 
     <section class="bg-card rounded-lg shadow-sm border border-border overflow-hidden">
-        <div class="bg-gradient-to-r from-[#6E9B4E] to-[#4F7A35] px-6 py-4">
+        <div class="bg-[#4F7A35] px-6 py-4">
         <h3 class="text-xl font-semibold text-white flex items-center gap-2">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -144,7 +144,7 @@ onMounted(async () => {
     </section>
 
     <section class="bg-card rounded-lg shadow-sm border border-border overflow-hidden">
-        <div class="bg-gradient-to-r from-amber-500 to-amber-600 px-6 py-4">
+        <div class="bg-amber-700 px-6 py-4">
         <h3 class="text-xl font-semibold text-white flex items-center gap-2">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"

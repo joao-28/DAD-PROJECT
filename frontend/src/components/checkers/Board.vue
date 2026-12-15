@@ -837,7 +837,15 @@ const resign = () => {
   stopClock()
 }
 
-defineExpose({ resign, isGameOver, history: activeHistory, turn: activeTurn, status: gameStatus })
+defineExpose({
+  resign,
+  isGameOver,
+  history: activeHistory,
+  turn: activeTurn,
+  status: gameStatus,
+  winner,
+  drawReason,
+})
 </script>
 
 <template>
