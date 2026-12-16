@@ -2,70 +2,110 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Str;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
 
 /**
- * Local payment simulator used by the internal wallet.
+ * HTTP client for the external payment gateway described in Annex A.
  *
- * The platform never talks to an external payment provider: deposits are
- * simulated locally so the ledger can be exercised end to end. References with
- * the documented failure prefixes are rejected, while every other reference
- * succeeds and receives a local external id.
+ * Deposits are POSTed to /api/payments and withdrawals to /api/withdraws with
+ * the shared payload {type, reference, value}. The gateway owns the test-only
+ * rejection rules, so the platform only relays its answer to the caller.
  */
 class PaymentGateway
 {
-    /**
-     * Maximum value in EUR accepted by each payment method (Annex A).
-     *
-     * @var array<string, int>
-     */
-    private const LIMITS = [
-        'MBWAY' => 5,
-        'PAYPAL' => 10,
-        'IBAN' => 50,
-        'MB' => 20,
-        'VISA' => 30,
-    ];
-
     /**
      * @return array{success: bool, external_id: string|null, message: string|null}
      */
     public function process(string $operation, string $type, string $reference, int $value): array
     {
-        $limit = self::LIMITS[$type] ?? 99;
+        $baseUrl = rtrim((string) config('services.payments.base_url'), '/');
+        $endpoint = $operation === 'withdraw' ? '/api/withdraws' : '/api/payments';
 
-        if ($value > $limit) {
+        try {
+            $response = Http::acceptJson()
+                ->asJson()
+                ->timeout((int) config('services.payments.timeout', 10))
+                ->post($baseUrl.$endpoint, [
+                    'type' => $type,
+                    'reference' => $reference,
+                    'value' => $value,
+                ]);
+        } catch (ConnectionException) {
+            return $this->failure('Não foi possível contactar o gateway de pagamentos.');
+        } catch (\Throwable) {
+            return $this->failure('Não foi possível contactar o gateway de pagamentos.');
+        }
+
+        if ($response->successful()) {
             return [
-                'success' => false,
-                'external_id' => null,
-                'message' => "The {$type} gateway only accepts values up to {$limit} EUR.",
+                'success' => true,
+                'external_id' => $this->externalId($response),
+                'message' => null,
             ];
         }
 
-        if ($this->isForcedFailure($type, $reference)) {
-            return [
-                'success' => false,
-                'external_id' => null,
-                'message' => 'The payment gateway rejected this reference.',
-            ];
-        }
-
-        return [
-            'success' => true,
-            'external_id' => (string) Str::uuid(),
-            'message' => null,
-        ];
+        return $this->failure($this->errorMessage($response));
     }
 
-    private function isForcedFailure(string $type, string $reference): bool
+    private function externalId(Response $response): ?string
     {
-        return match ($type) {
-            'MBWAY' => str_starts_with($reference, '90'),
-            'PAYPAL' => str_starts_with(strtolower($reference), 'xx'),
-            'IBAN' => str_starts_with($reference, 'XX'),
-            'MB' => str_starts_with($reference, '9'),
-            'VISA' => str_starts_with($reference, '40'),
-            default => false,
-        };
+        $payload = $response->json();
+
+        if (! is_array($payload)) {
+            return null;
+        }
+
+        $data = is_array($payload['data'] ?? null) ? $payload['data'] : $payload;
+
+        foreach (['id', 'external_id', 'transaction_id', 'reference'] as $key) {
+            if (isset($data[$key]) && is_scalar($data[$key]) && (string) $data[$key] !== '') {
+                return (string) $data[$key];
+            }
+        }
+
+        return null;
+    }
+
+    private function errorMessage(Response $response): string
+    {
+        $payload = $response->json();
+
+        if (is_array($payload)) {
+            $errors = $payload['errors'] ?? null;
+
+            if (is_array($errors) && $errors !== []) {
+                $first = collect($errors)->flatten()->first();
+
+                if (is_string($first) && $first !== '') {
+                    return $first;
+                }
+            }
+
+            foreach (['message', 'error', 'detail'] as $key) {
+                if (isset($payload[$key]) && is_string($payload[$key]) && $payload[$key] !== '') {
+                    return $payload[$key];
+                }
+            }
+        }
+
+        if ($response->status() === 422) {
+            return 'O gateway de pagamentos rejeitou o pedido.';
+        }
+
+        return 'O gateway de pagamentos devolveu um erro ('.$response->status().').';
+    }
+
+    /**
+     * @return array{success: false, external_id: null, message: string}
+     */
+    private function failure(string $message): array
+    {
+        return [
+            'success' => false,
+            'external_id' => null,
+            'message' => $message,
+        ];
     }
 }

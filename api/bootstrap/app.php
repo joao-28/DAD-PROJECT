@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureInternalToken;
+use App\Http\Middleware\EnsureUserIsNotBanned;
 use App\Http\Middleware\ForceJsonResponse;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -21,6 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'internal' => EnsureInternalToken::class,
+            'not.banned' => EnsureUserIsNotBanned::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -239,6 +239,8 @@ export const useGameStore = defineStore('game', () => {
       const messages = {
         login_required: 'O ranked exige uma conta registada.',
         invalid_time_control: 'Formato ranked inválido.',
+        insufficient_funds: 'Saldo insuficiente para pagar a taxa de entrada ranked.',
+        registration_failed: 'Não foi possível registar a partida ranked. Tenta novamente.',
       }
 
       lastError.value = {

@@ -30,4 +30,9 @@ class UserPolicy
     {
         return $user->role === 'admin' && (int) $user->id !== (int) $target->id;
     }
+
+    public function ban(User $user, User $target): bool
+    {
+        return $user->role === 'admin' && (int) $user->id !== (int) $target->id;
+    }
 }

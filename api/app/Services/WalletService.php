@@ -146,9 +146,12 @@ class WalletService
     /**
      * Approves a pending withdrawal and only then debits the wallet.
      */
-    public function approveWithdrawal(WalletTransaction $transaction, ?User $admin = null): WalletTransaction
-    {
-        return DB::transaction(function () use ($transaction, $admin): WalletTransaction {
+    public function approveWithdrawal(
+        WalletTransaction $transaction,
+        ?User $admin = null,
+        ?string $externalId = null,
+    ): WalletTransaction {
+        return DB::transaction(function () use ($transaction, $admin, $externalId): WalletTransaction {
             $locked = WalletTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
 
             $this->ensurePendingWithdrawal($locked);
@@ -171,6 +174,7 @@ class WalletService
             $locked->update([
                 'status' => 'completed',
                 'balance_after' => $wallet->balance,
+                'external_id' => $externalId ?? $locked->external_id,
                 'metadata' => $metadata,
             ]);
 

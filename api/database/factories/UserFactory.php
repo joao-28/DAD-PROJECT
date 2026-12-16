@@ -50,6 +50,14 @@ class UserFactory extends Factory
         ]);
     }
 
+    public function banned(string $reason = 'Violation of the rules'): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'banned_at' => now(),
+            'ban_reason' => $reason,
+        ]);
+    }
+
     /**
      * Indicate that the model's email address should be unverified.
      */

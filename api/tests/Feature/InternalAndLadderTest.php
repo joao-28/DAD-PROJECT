@@ -51,6 +51,9 @@ test('the internal endpoint stores and settles a rated ranked game', function ()
     $white = User::factory()->create(['rating_blitz' => 1000]);
     $black = User::factory()->create(['rating_blitz' => 1000]);
 
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 500]);
+
     $response = $this->withHeader('X-Internal-Token', 'secret-token')
         ->postJson('/api/internal/games', [
             'white_player_id' => $white->id,
@@ -60,7 +63,13 @@ test('the internal endpoint stores and settles a rated ranked game', function ()
         ])
         ->assertCreated()
         ->assertJsonPath('data.is_rated', true)
+        ->assertJsonPath('data.is_public', true)
+        ->assertJsonPath('data.entry_fee', 50)
+        ->assertJsonPath('data.prize', 90)
         ->assertJsonPath('data.time_control', 'blitz');
+
+    expect($white->wallet->fresh()->balance)->toBe(450)
+        ->and($black->wallet->fresh()->balance)->toBe(450);
 
     $gameID = $response->json('data.id');
 
@@ -72,13 +81,39 @@ test('the internal endpoint stores and settles a rated ranked game', function ()
         ->assertOk()
         ->assertJsonPath('data.status', 'finished');
 
-    expect($white->fresh()->rating_blitz)->toBe(1020)
+    expect($white->wallet->fresh()->balance)->toBe(540)
+        ->and($black->wallet->fresh()->balance)->toBe(450)
+        ->and($white->fresh()->rating_blitz)->toBe(1020)
         ->and($black->fresh()->rating_blitz)->toBe(980)
         ->and($white->fresh()->rating_rapid)->toBe(1000)
         ->and(RatingHistory::query()->where('game_id', $gameID)->count())->toBe(2);
 });
 
-test('the internal endpoint settles a rated game exactly once without moving money', function () {
+test('the internal endpoint rejects a ranked game when a player cannot pay', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 10]);
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson('/api/internal/games', [
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'time_control' => 'blitz',
+            'is_rated' => true,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('balance');
+
+    expect(Game::query()->count())->toBe(0)
+        ->and($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(10);
+});
+
+test('the internal endpoint settles a rated game exactly once', function () {
     config(['services.internal.token' => 'secret-token']);
 
     $white = User::factory()->create(['rating' => 1000, 'rating_deviation' => 350]);
@@ -97,6 +132,9 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->assertCreated()
         ->json();
 
+    expect($white->wallet->fresh()->balance)->toBe(450)
+        ->and($black->wallet->fresh()->balance)->toBe(450);
+
     $this->withHeader('X-Internal-Token', 'secret-token')
         ->postJson("/api/internal/games/{$game['data']['id']}/finish", [
             'result' => 'white',
@@ -107,8 +145,8 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->assertJsonPath('data.result', 'white')
         ->assertJsonPath('data.winner.id', $white->id);
 
-    expect($white->wallet->fresh()->balance)->toBe(500)
-        ->and($black->wallet->fresh()->balance)->toBe(500)
+    expect($white->wallet->fresh()->balance)->toBe(540)
+        ->and($black->wallet->fresh()->balance)->toBe(450)
         ->and($white->fresh()->rating)->toBe(1020)
         ->and($black->fresh()->rating)->toBe(980)
         ->and($white->fresh()->rating_blitz)->toBe(1020)
@@ -121,8 +159,8 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->postJson("/api/internal/games/{$game['data']['id']}/finish", ['result' => 'white'])
         ->assertOk();
 
-    expect($white->wallet->fresh()->balance)->toBe(500)
-        ->and($black->wallet->fresh()->balance)->toBe(500)
+    expect($white->wallet->fresh()->balance)->toBe(540)
+        ->and($black->wallet->fresh()->balance)->toBe(450)
         ->and(RatingHistory::query()->count())->toBe(2);
 });
 

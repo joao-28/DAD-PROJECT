@@ -10,6 +10,7 @@ import {
     makeMove,
     rankedWindowFor,
     removeWaitingRankedGamesFor,
+    revertJoin,
     serializeGame,
     serializeLobby,
     tickClocks,
@@ -122,6 +123,55 @@ test("a waiting ranked table is not matched with its own creator", () => {
 
     assert.equal(findWaitingRankedGame("classical", 9), undefined)
     assert.equal(findWaitingRankedGame("classical", 10).id, waiting.id)
+})
+
+test("a failed ranked registration reverts the join and keeps the table waiting", () => {
+    const host = ratedPlayer(950, "Host", "blitz", 1200)
+    const guest = ratedPlayer(951, "Guest", "blitz", 1200)
+    const game = createGame({
+        user: host,
+        timeControl: "blitz",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    joinGame(game.id, guest)
+
+    assert.equal(game.status, "playing")
+    assert.equal(revertJoin(game, host).error, "not_a_player")
+    assert.equal(revertJoin(game, player(952, "Stranger")).error, "not_a_player")
+
+    const result = revertJoin(game, guest)
+
+    assert.equal(result.error, undefined)
+    assert.equal(game.status, "waiting")
+    assert.equal(game.white.id, host.id)
+    assert.equal(game.black, null)
+    assert.equal(game.player1.id, host.id)
+    assert.equal(game.player2, null)
+    assert.equal(game.turn, "white")
+    assert.equal(game.moves.length, 0)
+    assert.equal(game.timeLeft, null)
+    assert.equal(game.firstMoveDeadline, null)
+    assert.equal(game.dbGameID, null)
+    assert.equal(game.registration, null)
+    assert.equal(joinGame(game.id, player(953, "Next")).joined, true)
+})
+
+test("revertJoin only applies to ranked games in progress", () => {
+    const host = ratedPlayer(960, "Host", "rapid", 1200)
+    const game = createGame({
+        user: host,
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+    })
+
+    assert.equal(revertJoin(game, host).error, "game_not_playing")
+
+    joinGame(game.id, ratedPlayer(961, "Guest", "rapid", 1200))
+    assert.equal(revertJoin(game, player(961, "Guest")).error, "not_revertible")
 })
 
 test("guests cannot join a ranked game", () => {

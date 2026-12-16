@@ -1,13 +1,17 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
+import axios from 'axios'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
+import { useAPIStore } from '@/stores/api'
 import { useAuthStore } from '@/stores/auth'
 import { useGameStore } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
 
+const apiBaseURL = inject('apiBaseURL')
 const router = useRouter()
+const apiStore = useAPIStore()
 const authStore = useAuthStore()
 const gameStore = useGameStore()
 const socketStore = useSocketStore()
@@ -20,14 +24,51 @@ const formats = [
 
 const format = ref('rapid')
 const searching = ref(false)
+const settings = ref(null)
 
 const myRating = (id) => authStore.currentUser?.ratings?.[id]?.rating ?? 1000
 const isProvisional = (id) => authStore.currentUser?.ratings?.[id]?.is_provisional ?? true
 
-const canSearch = computed(() => authStore.isLoggedIn && socketStore.connected)
+const entryFee = computed(() => Number(settings.value?.ranked_entry_fee ?? 0))
+const rakePercent = computed(() => Number(settings.value?.tournament_rake_percent ?? 0))
+const prize = computed(() =>
+  Math.floor((2 * entryFee.value * (100 - rakePercent.value)) / 100),
+)
+const balance = computed(() => Number(authStore.currentUser?.wallet?.balance ?? 0))
+const hasEnoughBalance = computed(() => balance.value >= entryFee.value)
+
+const canSearch = computed(
+  () => authStore.isLoggedIn && socketStore.connected && hasEnoughBalance.value,
+)
+
+const loadSettings = async () => {
+  try {
+    const response = await axios.get(`${apiBaseURL}/settings`)
+    settings.value = response.data.data ?? response.data
+  } catch {
+    // The server still enforces the fee; keep the page usable with defaults.
+  }
+}
+
+const refreshUser = async () => {
+  if (!authStore.isLoggedIn) return
+
+  try {
+    const response = await apiStore.getAuthUser()
+    authStore.currentUser = response.data.data ?? response.data
+  } catch {
+    // Keep the cached user if the refresh fails.
+  }
+}
 
 const startQueue = async () => {
   if (searching.value || !canSearch.value) return
+
+  if (!hasEnoughBalance.value) {
+    toast.error(`Saldo insuficiente. Precisas de ${entryFee.value} Ð para jogar ranked.`)
+
+    return
+  }
 
   searching.value = true
 
@@ -49,6 +90,8 @@ const startQueue = async () => {
 onMounted(() => {
   socketStore.init()
   gameStore.init()
+  loadSettings()
+  refreshUser()
 })
 </script>
 
@@ -57,8 +100,8 @@ onMounted(() => {
     <h1 class="text-center text-3xl font-extrabold">Jogar ranked</h1>
 
     <p class="mt-3 text-center text-muted-foreground">
-      Partidas com relógio e Elo por formato. O ranked é gratuito: o resultado
-      só altera o teu rating.
+      Partidas com relógio e Elo por formato. Cada jogador paga uma taxa de
+      entrada e o vencedor recebe o prémio.
     </p>
 
     <div
@@ -86,6 +129,29 @@ onMounted(() => {
         <span class="text-sm text-muted-foreground">
           {{ socketStore.connected ? 'Ligado ao servidor' : 'A ligar ao servidor…' }}
         </span>
+      </div>
+
+      <div
+        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3 text-sm"
+      >
+        <div class="flex flex-wrap gap-x-6 gap-y-1">
+          <p>
+            Taxa de entrada:
+            <strong class="tabular-nums">{{ entryFee }} Ð</strong>
+          </p>
+          <p>
+            Prémio do vencedor:
+            <strong class="tabular-nums">{{ prize }} Ð</strong>
+          </p>
+          <p>
+            Saldo:
+            <strong class="tabular-nums">{{ balance }} Ð</strong>
+          </p>
+        </div>
+        <p v-if="!hasEnoughBalance" class="font-semibold text-red-700">
+          Saldo insuficiente.
+          <RouterLink to="/wallet" class="underline">Carregar carteira</RouterLink>
+        </p>
       </div>
 
       <div class="mt-4 grid gap-3 sm:grid-cols-3">
@@ -124,7 +190,8 @@ onMounted(() => {
           {{ searching ? 'A procurar…' : 'Procurar partida' }}
         </Button>
         <p class="text-sm text-muted-foreground">
-          Vais ficar à espera até outro jogador escolher o mesmo formato.
+          Vais ficar à espera até outro jogador escolher o mesmo formato. A taxa
+          é debitada aos dois jogadores quando a partida começa.
         </p>
       </div>
 
@@ -132,6 +199,7 @@ onMounted(() => {
         <li>• O relógio corre no servidor; esgotar o tempo é derrota.</li>
         <li>• Desistência e empate por acordo também contam para o Elo.</li>
         <li>• O Elo é independente por formato: Blitz, Rapid e Classical.</li>
+        <li>• Em empate ou partida anulada, a taxa de entrada é devolvida aos dois jogadores.</li>
         <li>
           • O emparelhamento começa perto do teu rating e alarga a janela
           enquanto esperas. Contas provisórias têm uma janela maior.

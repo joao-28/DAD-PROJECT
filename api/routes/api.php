@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BoardThemeController;
 use App\Http\Controllers\BugReportController;
@@ -34,7 +35,7 @@ Route::get('games/{game}', [GameController::class, 'show']);
 Route::get('shop', [ShopController::class, 'index']);
 Route::post('bug-reports', [BugReportController::class, 'store'])->middleware('throttle:10,1');
 
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'not.banned'])->group(function () {
     Route::get('users/me', [ProfileController::class, 'show']);
     Route::patch('users/me', [ProfileController::class, 'update']);
     Route::post('logout', [AuthController::class, 'logout']);
@@ -63,6 +64,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('shop/{shopItem}/purchase', [ShopController::class, 'purchase']);
 
+    Route::get('admin/statistics', [AdminController::class, 'statistics']);
+    Route::get('admin/transactions', [AdminController::class, 'transactions']);
+
     Route::get('admin/bug-reports', [BugReportController::class, 'index']);
     Route::patch('admin/bug-reports/{bugReport}', [BugReportController::class, 'update']);
 
@@ -82,6 +86,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('users', UserController::class);
     Route::patch('users/{user}/photo-url', [UserController::class, 'patchPhotoURL']);
+    Route::post('users/{user}/ban', [UserController::class, 'ban']);
+    Route::post('users/{user}/unban', [UserController::class, 'unban']);
 });
 
 Route::middleware('internal')->group(function () {

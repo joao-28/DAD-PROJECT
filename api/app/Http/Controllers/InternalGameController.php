@@ -9,6 +9,7 @@ use App\Http\Resources\GameResource;
 use App\Http\Resources\MoveResource;
 use App\Models\Game;
 use App\Services\GameSettlementService;
+use App\Services\RankedGameService;
 
 /**
  * Internal endpoints called by the WebSocket service. The Node server owns the
@@ -17,11 +18,15 @@ use App\Services\GameSettlementService;
  */
 class InternalGameController extends Controller
 {
+    public function __construct(
+        private readonly RankedGameService $rankedGames,
+    ) {}
+
     public function store(StoreInternalGameRequest $request)
     {
         $data = $request->validated();
 
-        $game = Game::query()->create([
+        $game = $this->rankedGames->create([
             'white_player_id' => $data['white_player_id'],
             'black_player_id' => $data['black_player_id'],
             'tournament_id' => null,
@@ -29,8 +34,6 @@ class InternalGameController extends Controller
             'status' => 'pending',
             'is_rated' => $data['is_rated'] ?? false,
             'is_public' => $data['is_public'] ?? true,
-            'entry_fee' => 0,
-            'prize' => 0,
         ]);
 
         return (new GameResource($game->load(['whitePlayer', 'blackPlayer', 'winner'])))

@@ -49,4 +49,19 @@ return [
         'token' => env('INTERNAL_API_TOKEN'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | External payment gateway (Annex A)
+    |--------------------------------------------------------------------------
+    |
+    | The platform sends deposits to <base_url>/api/payments and withdrawals
+    | to <base_url>/api/withdraws. The base URL can be overridden locally.
+    |
+    */
+
+    'payments' => [
+        'base_url' => env('PAYMENT_GATEWAY_URL', 'https://dad-payments-api.vercel.app'),
+        'timeout' => (int) env('PAYMENT_GATEWAY_TIMEOUT', 10),
+    ],
+
 ];

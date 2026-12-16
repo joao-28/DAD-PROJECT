@@ -513,6 +513,61 @@ export const joinGame = (gameID, user, { allowPrivate = false } = {}) => {
 }
 
 /**
+ * Puts a ranked table back in the queue when the remote game could not be
+ * created (for example, one of the players cannot pay the entry fee).
+ */
+export const revertJoin = (game, user) => {
+    if (!game || game.status !== "playing") {
+        return { error: "game_not_playing" }
+    }
+
+    if (!game.rated) {
+        return { error: "not_revertible" }
+    }
+
+    if (!isPlayer(game, user) || game.player1?.id === user?.id) {
+        return { error: "not_a_player" }
+    }
+
+    if (game.white?.id === user.id) {
+        game.white = null
+    }
+
+    if (game.black?.id === user.id) {
+        game.black = null
+    }
+
+    game.player2 = null
+    game.status = "waiting"
+    game.startedAt = null
+    game.turn = "white"
+    game.board = generateBoard()
+    game.winner = null
+    game.result = null
+    game.resultReason = null
+    game.lastMove = null
+    game.drawOffer = null
+    game.disconnected = { white: null, black: null }
+    game.abandoned = null
+    game.moves = []
+    game.twentyMoveCounts = { white: 0, black: 0 }
+    game.forca = createForcaState(game.board)
+    game.positionCounts = new Map([
+        [getPositionKey(game.board, "white"), 1],
+    ])
+    game.timeLeft = null
+    game.increment = 0
+    game.turnStartedAt = null
+    game.firstMoveDeadline = null
+    game.finishedAt = null
+    game.settled = false
+    game.dbGameID = null
+    game.registration = null
+
+    return { game }
+}
+
+/**
  * Private casual tables are not listed in the lobby; the opponent joins with
  * the code (or the link that contains it).
  */

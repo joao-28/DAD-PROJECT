@@ -158,7 +158,32 @@ class WalletController extends Controller
     {
         Gate::authorize('manage', $transaction);
 
-        $approved = $this->wallets->approveWithdrawal($transaction, $request->user());
+        if ($transaction->type !== 'withdraw' || $transaction->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'status' => ['This withdrawal is not pending.'],
+            ]);
+        }
+
+        $settings = PlatformSetting::current();
+        $metadata = $transaction->metadata ?? [];
+        $payout = isset($metadata['payout_eur'])
+            ? (int) $metadata['payout_eur']
+            : (int) floor((int) ($metadata['eur'] ?? 0) * (1 - (float) $settings->payment_fee_percent / 100));
+
+        $result = $this->gateway->process(
+            'withdraw',
+            (string) $transaction->gateway,
+            (string) $transaction->reference,
+            $payout,
+        );
+
+        if (! $result['success']) {
+            throw ValidationException::withMessages([
+                'reference' => [$result['message'] ?? 'O gateway de pagamentos rejeitou o levantamento.'],
+            ]);
+        }
+
+        $approved = $this->wallets->approveWithdrawal($transaction, $request->user(), $result['external_id']);
 
         return response()->json([
             'transaction' => WalletTransactionResource::make($approved),

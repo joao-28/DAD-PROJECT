@@ -1,5 +1,50 @@
 import { config } from "../config.js"
 
+export class RemoteGameError extends Error {
+    constructor(code, message, status = null) {
+        super(message)
+        this.name = "RemoteGameError"
+        this.code = code
+        this.status = status
+    }
+}
+
+const parseErrorBody = (body) => {
+    if (!body) {
+        return null
+    }
+
+    try {
+        return JSON.parse(body)
+    } catch {
+        return null
+    }
+}
+
+const classifyRemoteGameError = (error) => {
+    const payload = parseErrorBody(error.body)
+    const errors = payload?.errors ?? {}
+    const message = String(payload?.message ?? error.message ?? "")
+
+    if (
+        error.status === 422 &&
+        (Object.hasOwn(errors, "balance") ||
+            /balance|saldo/i.test(message))
+    ) {
+        return new RemoteGameError(
+            "insufficient_funds",
+            "Saldo insuficiente para pagar a taxa de entrada ranked.",
+            error.status,
+        )
+    }
+
+    return new RemoteGameError(
+        "registration_failed",
+        "Não foi possível registar a partida ranked.",
+        error.status ?? null,
+    )
+}
+
 const request = async (path, options = {}) => {
     if (!config.apiUrl || !config.internalToken) {
         return null
@@ -18,7 +63,12 @@ const request = async (path, options = {}) => {
 
     if (!response.ok) {
         const body = await response.text().catch(() => "")
-        throw new Error(`[API] ${response.status} ${response.statusText} ${body}`.trim())
+        const error = new Error(
+            `[API] ${response.status} ${response.statusText} ${body}`.trim(),
+        )
+        error.status = response.status
+        error.body = body
+        throw error
     }
 
     return response.json().catch(() => null)
@@ -27,8 +77,9 @@ const request = async (path, options = {}) => {
 /**
  * Registers a game in Laravel so the result can be persisted and the players
  * can find it in their match history. Ranked games are created with
- * is_rated=true, which is what makes the settlement service update Elo.
- * Guests have no user row, so the call is skipped for them.
+ * is_rated=true, which is what makes the settlement service update Elo and
+ * charge the entry fee. Guests have no user row, and local runs without an API
+ * configured skip the call so in-memory games keep working.
  */
 export const createRemoteGame = async ({
     whitePlayerID,
@@ -54,7 +105,7 @@ export const createRemoteGame = async ({
         return payload?.data?.id ?? null
     } catch (error) {
         console.error(error.message)
-        return null
+        throw classifyRemoteGameError(error)
     }
 }
 

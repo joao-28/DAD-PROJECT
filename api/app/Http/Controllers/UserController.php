@@ -71,6 +71,36 @@ class UserController extends Controller
         return response()->noContent();
     }
 
+    public function ban(Request $request, User $user)
+    {
+        Gate::authorize('ban', $user);
+
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $user->update([
+            'banned_at' => now(),
+            'ban_reason' => $data['reason'] ?? null,
+        ]);
+
+        $user->tokens()->delete();
+
+        return new UserResource($user->fresh('wallet'));
+    }
+
+    public function unban(User $user)
+    {
+        Gate::authorize('ban', $user);
+
+        $user->update([
+            'banned_at' => null,
+            'ban_reason' => null,
+        ]);
+
+        return new UserResource($user->fresh('wallet'));
+    }
+
     public function patchPhotoURL(Request $request, User $user)
     {
         Gate::authorize('update', $user);

@@ -10,9 +10,9 @@ use App\Http\Resources\MoveResource;
 use App\Models\Game;
 use App\Models\User;
 use App\Services\GameSettlementService;
+use App\Services\RankedGameService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
@@ -20,6 +20,7 @@ class GameController extends Controller
 {
     public function __construct(
         private readonly GameSettlementService $settlements,
+        private readonly RankedGameService $rankedGames,
     ) {}
 
     public function index(Request $request)
@@ -136,20 +137,15 @@ class GameController extends Controller
         $isRated = (bool) ($data['is_rated'] ?? false);
         $isTournamentGame = isset($data['tournament_id']);
 
-        $game = DB::transaction(function () use ($data, $user, $opponent, $preferred, $isRated, $isTournamentGame): Game {
-            return Game::query()->create([
-                'white_player_id' => $preferred === 'white' ? $user->id : $opponent->id,
-                'black_player_id' => $preferred === 'white' ? $opponent->id : $user->id,
-                'tournament_id' => $data['tournament_id'] ?? null,
-                'time_control' => $data['time_control'],
-                'status' => 'pending',
-                'is_rated' => $isRated && ! $isTournamentGame,
-                'is_public' => $data['is_public'] ?? true,
-                // Ranked games are free to play: no entry fee and no coin prize.
-                'entry_fee' => 0,
-                'prize' => 0,
-            ]);
-        });
+        $game = $this->rankedGames->create([
+            'white_player_id' => $preferred === 'white' ? $user->id : $opponent->id,
+            'black_player_id' => $preferred === 'white' ? $opponent->id : $user->id,
+            'tournament_id' => $data['tournament_id'] ?? null,
+            'time_control' => $data['time_control'],
+            'status' => 'pending',
+            'is_rated' => $isRated && ! $isTournamentGame,
+            'is_public' => $data['is_public'] ?? true,
+        ]);
 
         return (new GameResource($game->load(['whitePlayer', 'blackPlayer', 'winner'])))
             ->response()

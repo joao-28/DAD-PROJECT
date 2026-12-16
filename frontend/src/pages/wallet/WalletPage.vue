@@ -141,7 +141,7 @@ const submitDeposit = async () => {
 
     wallet.value = response.data.wallet ?? wallet.value
     syncHeaderWallet()
-    toast.success('Depósito simulado com sucesso.')
+    toast.success('Depósito concluído com sucesso.')
     depositForm.reference = ''
     await load()
   } catch (exception) {
@@ -201,8 +201,9 @@ const transactionLabel = (transaction) => {
   const labels = {
     deposit: 'Depósito',
     withdraw: 'Levantamento',
-    entry_fee: 'Entrada em torneio',
+    entry_fee: 'Taxa de entrada',
     prize: 'Prémio',
+    refund: 'Reembolso',
     rake: 'Comissão',
     adjustment: 'Ajuste',
   }
@@ -219,8 +220,8 @@ onMounted(load)
       <div>
         <h1 class="text-3xl font-extrabold">Carteira</h1>
         <p class="mt-2 text-muted-foreground">
-          Saldo interno e histórico de transações. Os pagamentos são simulados:
-          não há dinheiro real nem gateway externo.
+          Saldo interno e histórico de transações. Os depósitos e levantamentos
+          são processados pelo gateway de pagamentos externo.
         </p>
       </div>
 
@@ -269,8 +270,8 @@ onMounted(load)
         <section class="rounded-xl border bg-card p-5">
           <h2 class="text-lg font-bold">Depositar</h2>
           <p class="mt-1 text-sm text-muted-foreground">
-            Simulação. Recebes {{ coinsForDeposit }} {{ currency }} menos
-            {{ feePercent }}% de comissão.
+            O gateway externo processa o pagamento. Recebes {{ coinsForDeposit }}
+            {{ currency }} menos {{ feePercent }}% de comissão.
           </p>
 
           <form class="mt-4 grid gap-3" @submit.prevent="submitDeposit">
@@ -310,7 +311,7 @@ onMounted(load)
             </label>
 
             <Button type="submit" :disabled="saving">
-              {{ saving ? 'A processar…' : 'Depositar (simulado)' }}
+              {{ saving ? 'A processar…' : 'Depositar' }}
             </Button>
           </form>
         </section>
@@ -318,9 +319,9 @@ onMounted(load)
         <section class="rounded-xl border bg-card p-5">
           <h2 class="text-lg font-bold">Levantar</h2>
           <p class="mt-1 text-sm text-muted-foreground">
-            Pedido manual: debita {{ coinsForWithdraw }} {{ currency }} e paga
-            {{ payoutForWithdraw }} € após aprovação de um administrador. Mínimo
-            {{ minWithdrawCoins }} {{ currency }}.
+            O gateway externo paga {{ payoutForWithdraw }} € após aprovação de um
+            administrador, debitando {{ coinsForWithdraw }} {{ currency }}.
+            Mínimo {{ minWithdrawCoins }} {{ currency }}.
           </p>
 
           <form class="mt-4 grid gap-3" @submit.prevent="submitWithdraw">

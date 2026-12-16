@@ -19,6 +19,7 @@ import {
     removeGame,
     resign,
     respondDraw,
+    revertJoin,
     serializeGame,
     serializeLobby,
     tickAbandonment,
@@ -110,6 +111,18 @@ const registerRemoteGame = (game) => {
 }
 
 /**
+ * Casual games persist in the background; a persistence error must not block
+ * the match already running in memory.
+ */
+const registerRemoteGameInBackground = (game) => {
+    registerRemoteGame(game).catch((error) => {
+        console.error(error.message)
+        game.registration = null
+        game.dbGameID = null
+    })
+}
+
+/**
  * Persists the move that was just applied. It waits for the game row to exist
  * first so the database never receives a move without its game.
  */
@@ -189,7 +202,7 @@ export const handleGameEvents = (io, socket) => {
      * Ranked queue. A registered player either pairs with a waiting ranked
      * table of the same format or creates one and waits for the next player.
      */
-    socket.on("find-ranked-game", (payload = {}, ack) => {
+    socket.on("find-ranked-game", async (payload = {}, ack) => {
         const user = getUser(socket.id)
 
         if (!user) {
@@ -242,15 +255,33 @@ export const handleGameEvents = (io, socket) => {
             })
         }
 
-        socket.join(room(game.id))
-        joinPlayerChat(socket, game.id)
-
         if (matched) {
+            // Ranked games charge both players in Laravel, so only start the
+            // match once the remote game was created successfully.
+            try {
+                await registerRemoteGame(game)
+            } catch (error) {
+                revertJoin(game, user)
+                fail(
+                    socket,
+                    ack,
+                    error.code === "insufficient_funds"
+                        ? "insufficient_funds"
+                        : "registration_failed",
+                    error.message,
+                )
+                emitLobby(io)
+
+                return
+            }
+
             console.log(`[Ranked] ${user.name} matched into game ${game.id}`)
-            registerRemoteGame(game)
         } else {
             console.log(`[Ranked] ${user.name} queued in game ${game.id}`)
         }
+
+        socket.join(room(game.id))
+        joinPlayerChat(socket, game.id)
 
         emitLobby(io)
         emitGame(io, game)
@@ -374,12 +405,37 @@ export const handleGameEvents = (io, socket) => {
 
         const game = result.game
 
+        if (result.joined && game.rated) {
+            // Ranked joins charge both players in Laravel; revert the table if
+            // the charge or the registration fails.
+            try {
+                await registerRemoteGame(game)
+            } catch (error) {
+                revertJoin(game, user)
+                fail(
+                    socket,
+                    ack,
+                    error.code === "insufficient_funds"
+                        ? "insufficient_funds"
+                        : "registration_failed",
+                    error.message,
+                )
+                emitLobby(io)
+
+                return
+            }
+        }
+
         socket.join(room(game.id))
         joinPlayerChat(socket, game.id)
 
         if (result.joined) {
             console.log(`[Game] ${user.name} joined ${game.mode} game ${game.id}`)
-            registerRemoteGame(game)
+
+            if (!game.rated) {
+                registerRemoteGameInBackground(game)
+            }
+
             emitLobby(io)
         }
 
@@ -426,7 +482,7 @@ export const handleGameEvents = (io, socket) => {
 
         if (result.joined) {
             console.log(`[Game] ${user.name} joined private game ${game.id}`)
-            registerRemoteGame(game)
+            registerRemoteGameInBackground(game)
             emitLobby(io)
         }
 

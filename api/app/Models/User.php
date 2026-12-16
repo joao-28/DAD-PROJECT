@@ -28,6 +28,8 @@ use Laravel\Sanctum\HasApiTokens;
     'rating_blitz_deviation',
     'rating_rapid_deviation',
     'rating_classical_deviation',
+    'banned_at',
+    'ban_reason',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -61,7 +63,13 @@ class User extends Authenticatable
             'rating_blitz_deviation' => 'integer',
             'rating_rapid_deviation' => 'integer',
             'rating_classical_deviation' => 'integer',
+            'banned_at' => 'datetime',
         ];
+    }
+
+    public function isBanned(): bool
+    {
+        return $this->banned_at !== null;
     }
 
     public static function normalizeRatingFormat(string $format): string

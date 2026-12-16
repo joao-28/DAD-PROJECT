@@ -22,6 +22,12 @@ import ReportBugPage from '@/pages/support/ReportBugPage.vue'
 import TournamentsPage from '@/pages/tournaments/TournamentsPage.vue'
 import TournamentDetailsPage from '@/pages/tournaments/TournamentDetailsPage.vue'
 import NewTournamentPage from '@/pages/tournaments/NewTournamentPage.vue'
+import AdminDashboardPage from '@/pages/admin/AdminDashboardPage.vue'
+import AdminUsersPage from '@/pages/admin/AdminUsersPage.vue'
+import AdminFinancePage from '@/pages/admin/AdminFinancePage.vue'
+import AdminSettingsPage from '@/pages/admin/AdminSettingsPage.vue'
+import AdminSupportPage from '@/pages/admin/AdminSupportPage.vue'
+import { useAuthStore } from '@/stores/auth'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -145,7 +151,53 @@ const router = createRouter({
       name: 'play',
       component: LobbyPage,
     },
+    {
+      path: '/admin',
+      name: 'admin',
+      component: AdminDashboardPage,
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: '/admin/users',
+      name: 'admin-users',
+      component: AdminUsersPage,
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: '/admin/finance',
+      name: 'admin-finance',
+      component: AdminFinancePage,
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: '/admin/settings',
+      name: 'admin-settings',
+      component: AdminSettingsPage,
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: '/admin/support',
+      name: 'admin-support',
+      component: AdminSupportPage,
+      meta: { requiresAdmin: true },
+    },
   ],
+})
+
+router.beforeEach((to) => {
+  if (!to.meta.requiresAdmin) return true
+
+  const authStore = useAuthStore()
+
+  if (!authStore.isLoggedIn) {
+    return { path: '/login' }
+  }
+
+  if (authStore.currentUser?.role !== 'admin') {
+    return { path: '/' }
+  }
+
+  return true
 })
 
 export default router

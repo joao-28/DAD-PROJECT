@@ -29,18 +29,30 @@ const links = computed(() => {
     items.push({ label: 'Histórico', to: '/history' })
   }
 
+  if (isAdmin.value) {
+    items.push({ label: 'Admin', to: '/admin' })
+  }
+
   return items
 })
 
-const accountLinks = [
-  { label: 'Perfil', to: '/profile' },
-  { label: 'Carteira', to: '/wallet' },
-  { label: 'Temas', to: '/themes' },
-  { label: 'Loja', to: '/shop' },
-  { label: 'Histórico', to: '/history' },
-  { label: 'Estatísticas', to: '/statistics' },
-  { label: 'Definições', to: '/settings' },
-]
+const accountLinks = computed(() => {
+  const items = [
+    { label: 'Perfil', to: '/profile' },
+    { label: 'Carteira', to: '/wallet' },
+    { label: 'Temas', to: '/themes' },
+    { label: 'Loja', to: '/shop' },
+    { label: 'Histórico', to: '/history' },
+    { label: 'Estatísticas', to: '/statistics' },
+    { label: 'Definições', to: '/settings' },
+  ]
+
+  if (isAdmin.value) {
+    items.push({ label: 'Administração', to: '/admin' })
+  }
+
+  return items
+})
 
 const playLinks = [
   { label: 'Casual', to: '/play' },
