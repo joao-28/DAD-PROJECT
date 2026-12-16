@@ -1,7 +1,27 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ChevronDown } from '@lucide/vue'
+import {
+  BarChart3,
+  ChevronDown,
+  Eye,
+  Gamepad2,
+  History,
+  Info,
+  LayoutDashboard,
+  LifeBuoy,
+  Palette,
+  Settings,
+  Shield,
+  ShoppingBag,
+  Sparkles,
+  Store,
+  Swords,
+  Trophy,
+  User,
+  Users,
+  Wallet,
+} from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
@@ -22,20 +42,20 @@ const isActualAdmin = computed(() => authStore.isActualAdmin)
 const links = computed(() => {
   if (isAdmin.value) {
     return [
-      { label: 'Torneios', to: '/tournaments' },
-      { label: 'Administração', to: '/admin' },
+      { label: 'Torneios', to: '/tournaments', icon: Trophy },
+      { label: 'Administração', to: '/admin', icon: Shield },
     ]
   }
 
   const items = [
-    { label: 'Torneios', to: '/tournaments' },
-    { label: 'Assistir', to: '/watch' },
-    { label: 'Loja', to: '/shop' },
-    { label: 'Ranking', to: '/ranking' },
+    { label: 'Torneios', to: '/tournaments', icon: Trophy },
+    { label: 'Assistir', to: '/watch', icon: Eye },
+    { label: 'Loja', to: '/shop', icon: ShoppingBag },
+    { label: 'Ranking', to: '/ranking', icon: Trophy },
   ]
 
   if (authStore.isLoggedIn) {
-    items.push({ label: 'Histórico', to: '/history' })
+    items.push({ label: 'Histórico', to: '/history', icon: History })
   }
 
   return items
@@ -44,29 +64,29 @@ const links = computed(() => {
 const accountLinks = computed(() => {
   if (isAdmin.value) {
     return [
-      { label: 'Visão geral', to: '/admin' },
-      { label: 'Utilizadores', to: '/admin/users' },
-      { label: 'Financeiro', to: '/admin/finance' },
-      { label: 'Definições', to: '/admin/settings' },
-      { label: 'Suporte', to: '/admin/support' },
+      { label: 'Visão geral', to: '/admin', icon: LayoutDashboard },
+      { label: 'Utilizadores', to: '/admin/users', icon: Users },
+      { label: 'Financeiro', to: '/admin/finance', icon: Wallet },
+      { label: 'Definições', to: '/admin/settings', icon: Settings },
+      { label: 'Suporte', to: '/admin/support', icon: LifeBuoy },
     ]
   }
 
   return [
-    { label: 'Perfil', to: '/profile' },
-    { label: 'Carteira', to: '/wallet' },
-    { label: 'Temas', to: '/themes' },
-    { label: 'Loja', to: '/shop' },
-    { label: 'Histórico', to: '/history' },
-    { label: 'Estatísticas', to: '/statistics' },
-    { label: 'Definições', to: '/settings' },
+    { label: 'Perfil', to: '/profile', icon: User },
+    { label: 'Carteira', to: '/wallet', icon: Wallet },
+    { label: 'Temas', to: '/themes', icon: Palette },
+    { label: 'Loja', to: '/shop', icon: Store },
+    { label: 'Histórico', to: '/history', icon: History },
+    { label: 'Estatísticas', to: '/statistics', icon: BarChart3 },
+    { label: 'Definições', to: '/settings', icon: Settings },
   ]
 })
 
 const playLinks = [
-  { label: 'Casual', to: '/play' },
-  { label: 'Ranked', to: '/game' },
-  { label: 'Treino', to: '/training' },
+  { label: 'Casual', to: '/play', icon: Users },
+  { label: 'Ranked', to: '/game', icon: Swords },
+  { label: 'Treino', to: '/training', icon: Sparkles },
 ]
 
 const isActive = (to) =>
@@ -174,13 +194,14 @@ const logout = () => {
       >
         <details v-if="!isAdmin" ref="playMenu" class="relative" @toggle="onPlayToggle">
           <summary
-            class="flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-1.5 transition-colors [&::-webkit-details-marker]:hidden"
+            class="flex cursor-pointer list-none items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors [&::-webkit-details-marker]:hidden"
             :class="
               isPlayActive()
                 ? 'bg-[#3F6630] font-bold text-white'
                 : 'font-semibold text-white hover:bg-[#3F6630]'
             "
           >
+            <Gamepad2 class="size-4 shrink-0" aria-hidden="true" />
             Jogar
             <ChevronDown
               class="size-3 transition-transform"
@@ -190,15 +211,16 @@ const logout = () => {
           </summary>
 
           <div
-            class="absolute left-0 top-full z-50 mt-2 w-44 rounded-lg border border-border bg-card p-1 shadow-lg"
+            class="absolute left-0 top-full z-50 mt-2 w-48 rounded-lg border border-border bg-card p-1 shadow-lg"
           >
             <RouterLink
               v-for="item in playLinks"
               :key="item.to"
               :to="item.to"
-              class="block rounded-md px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
+              class="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
               @click="closePlayMenu"
             >
+              <component :is="item.icon" class="size-4 shrink-0 text-primary" aria-hidden="true" />
               {{ item.label }}
             </RouterLink>
           </div>
@@ -208,13 +230,14 @@ const logout = () => {
           v-for="link in links"
           :key="link.to"
           :to="link.to"
-          class="rounded-md px-3 py-1.5 transition-colors"
+          class="flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors"
           :class="
             isActive(link.to)
               ? 'bg-[#3F6630] font-bold text-white'
               : 'font-semibold text-white hover:bg-[#3F6630]'
           "
         >
+          <component :is="link.icon" class="size-4 shrink-0" aria-hidden="true" />
           {{ link.label }}
         </RouterLink>
       </nav>
@@ -254,9 +277,10 @@ const logout = () => {
               v-for="item in accountLinks"
               :key="item.to"
               :to="item.to"
-              class="block rounded-md px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
+              class="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
               @click="closeAccountMenu"
             >
+              <component :is="item.icon" class="size-4 shrink-0 text-primary" aria-hidden="true" />
               {{ item.label }}
             </RouterLink>
 
@@ -297,13 +321,14 @@ const logout = () => {
 
         <RouterLink
           to="/about"
-          class="rounded-md px-3 py-1.5 transition-colors"
+          class="flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-colors"
           :class="
             isActive('/about')
               ? 'bg-[#3F6630] font-bold text-white'
               : 'font-semibold text-white hover:bg-[#3F6630] hover:text-white'
           "
         >
+          <Info class="size-4 shrink-0" aria-hidden="true" />
           Sobre
         </RouterLink>
       </div>

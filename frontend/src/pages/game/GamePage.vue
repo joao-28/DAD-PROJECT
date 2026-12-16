@@ -3,6 +3,7 @@ import { computed, inject, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import axios from 'axios'
 import { toast } from 'vue-sonner'
+import { Check, Coins, Shield, Sparkles, Swords, Trophy } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { useAPIStore } from '@/stores/api'
 import { useAuthStore } from '@/stores/auth'
@@ -96,19 +97,43 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-4xl px-4 py-8">
-    <h1 class="text-center text-3xl font-extrabold">Jogar ranked</h1>
+  <div class="mx-auto max-w-5xl px-4 py-8 sm:px-10">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="flex items-center gap-2 text-3xl font-extrabold">
+          <Swords class="size-7 text-primary" />
+          Jogar ranked
+        </h1>
+        <p class="mt-2 max-w-2xl text-muted-foreground">
+          Partidas com relógio e Elo por formato. Cada jogador paga uma taxa de
+          entrada e o vencedor recebe o prémio.
+        </p>
+      </div>
 
-    <p class="mt-3 text-center text-muted-foreground">
-      Partidas com relógio e Elo por formato. Cada jogador paga uma taxa de
-      entrada e o vencedor recebe o prémio.
-    </p>
+      <span
+        class="inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold"
+        :class="
+          socketStore.connected
+            ? 'border-green-200 bg-green-50 text-green-700'
+            : 'border-amber-200 bg-amber-50 text-amber-800'
+        "
+      >
+        <span
+          class="size-2 rounded-full"
+          :class="socketStore.connected ? 'bg-green-600' : 'animate-pulse bg-amber-500'"
+        ></span>
+        {{ socketStore.connected ? 'Servidor online' : 'A ligar ao servidor…' }}
+      </span>
+    </div>
 
     <div
       v-if="!authStore.isLoggedIn"
       class="mx-auto mt-8 max-w-xl rounded-xl border border-[#E0C9A0] bg-[#FBF4E6] px-5 py-8 text-center"
     >
-      <p class="text-lg font-bold">Precisas de conta</p>
+      <span class="mx-auto grid size-12 place-items-center rounded-full bg-white/70 text-primary">
+        <Shield class="size-6" />
+      </span>
+      <p class="mt-3 text-lg font-bold">Precisas de conta</p>
       <p class="mt-2 text-sm text-muted-foreground">
         O ranked só está disponível para jogadores registados, para que o
         resultado possa alterar o rating.
@@ -123,93 +148,122 @@ onMounted(() => {
       </div>
     </div>
 
-    <section v-else class="mt-8 rounded-xl border bg-card p-5">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="text-lg font-bold">Escolhe o formato</h2>
-        <span class="text-sm text-muted-foreground">
-          {{ socketStore.connected ? 'Ligado ao servidor' : 'A ligar ao servidor…' }}
+    <section v-else class="mt-8 overflow-hidden rounded-xl border bg-card shadow-sm">
+      <div class="flex items-start gap-3 border-b bg-background/40 px-5 py-4">
+        <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary">
+          <Trophy class="size-5" />
         </span>
-      </div>
-
-      <div
-        class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3 text-sm"
-      >
-        <div class="flex flex-wrap gap-x-6 gap-y-1">
-          <p>
-            Taxa de entrada:
-            <strong class="tabular-nums">{{ entryFee }} Ð</strong>
-          </p>
-          <p>
-            Prémio do vencedor:
-            <strong class="tabular-nums">{{ prize }} Ð</strong>
-          </p>
-          <p>
-            Saldo:
-            <strong class="tabular-nums">{{ balance }} Ð</strong>
+        <div>
+          <h2 class="text-lg font-bold">Escolhe o formato</h2>
+          <p class="text-sm text-muted-foreground">
+            Cada formato tem o seu próprio Elo e emparelhamento.
           </p>
         </div>
-        <p v-if="!hasEnoughBalance" class="font-semibold text-red-700">
-          Saldo insuficiente.
-          <RouterLink to="/wallet" class="underline">Carregar carteira</RouterLink>
-        </p>
       </div>
 
-      <div class="mt-4 grid gap-3 sm:grid-cols-3">
-        <button
-          v-for="item in formats"
-          :key="item.id"
-          type="button"
-          class="rounded-xl border-2 p-4 text-left transition-colors"
-          :class="
-            format === item.id
-              ? 'border-primary bg-secondary'
-              : 'border-border bg-card hover:border-primary/60'
-          "
-          :aria-pressed="format === item.id"
-          @click="format = item.id"
+      <div class="p-5">
+        <div
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3 text-sm"
         >
-          <div class="flex items-baseline justify-between gap-2">
-            <strong class="text-base">{{ item.label }}</strong>
-            <span class="text-sm tabular-nums text-muted-foreground">{{ item.short }}</span>
+          <div class="flex flex-wrap gap-x-6 gap-y-2">
+            <p class="inline-flex items-center gap-1.5">
+              <Coins class="size-4 text-primary" />
+              Taxa de entrada:
+              <strong class="tabular-nums">{{ entryFee }} Ð</strong>
+            </p>
+            <p class="inline-flex items-center gap-1.5">
+              <Trophy class="size-4 text-primary" />
+              Prémio do vencedor:
+              <strong class="tabular-nums">{{ prize }} Ð</strong>
+            </p>
+            <p>
+              Saldo:
+              <strong class="tabular-nums">{{ balance }} Ð</strong>
+            </p>
           </div>
-          <p class="mt-2 text-sm text-muted-foreground">{{ item.description }}</p>
-          <p class="mt-3 text-sm font-semibold">
-            Elo: <span class="tabular-nums">{{ myRating(item.id) }}</span>
-            <span
-              v-if="isProvisional(item.id)"
-              class="ml-2 rounded-full bg-card px-2 py-0.5 text-[11px] text-primary"
-            >
-              Provisório
-            </span>
+          <p v-if="!hasEnoughBalance" class="font-semibold text-red-700">
+            Saldo insuficiente.
+            <RouterLink to="/wallet" class="underline">Carregar carteira</RouterLink>
           </p>
-        </button>
-      </div>
+        </div>
 
-      <div class="mt-6 flex flex-wrap items-center gap-3">
-        <Button size="lg" :disabled="searching || !canSearch" @click="startQueue">
-          {{ searching ? 'A procurar…' : 'Procurar partida' }}
-        </Button>
-        <p class="text-sm text-muted-foreground">
-          Vais ficar à espera até outro jogador escolher o mesmo formato. A taxa
-          é debitada aos dois jogadores quando a partida começa.
-        </p>
-      </div>
+        <div class="mt-4 grid gap-3 sm:grid-cols-3">
+          <button
+            v-for="item in formats"
+            :key="item.id"
+            type="button"
+            class="relative rounded-xl border-2 p-4 text-left transition-all"
+            :class="
+              format === item.id
+                ? 'border-primary bg-secondary shadow-sm'
+                : 'border-border bg-card hover:border-primary/60'
+            "
+            :aria-pressed="format === item.id"
+            @click="format = item.id"
+          >
+            <span
+              v-if="format === item.id"
+              class="absolute right-3 top-3 grid size-5 place-items-center rounded-full bg-primary text-primary-foreground"
+            >
+              <Check class="size-3" />
+            </span>
+            <div class="flex items-baseline justify-between gap-2 pr-6">
+              <strong class="text-base">{{ item.label }}</strong>
+              <span class="text-sm tabular-nums text-muted-foreground">{{ item.short }}</span>
+            </div>
+            <p class="mt-2 text-sm text-muted-foreground">{{ item.description }}</p>
+            <p class="mt-3 text-sm font-semibold">
+              Elo: <span class="tabular-nums">{{ myRating(item.id) }}</span>
+              <span
+                v-if="isProvisional(item.id)"
+                class="ml-2 rounded-full bg-card px-2 py-0.5 text-[11px] text-primary"
+              >
+                Provisório
+              </span>
+            </p>
+          </button>
+        </div>
 
-      <ul class="mt-6 space-y-2 text-sm text-muted-foreground">
-        <li>• O relógio corre no servidor; esgotar o tempo é derrota.</li>
-        <li>• Desistência e empate por acordo também contam para o Elo.</li>
-        <li>• O Elo é independente por formato: Blitz, Rapid e Classical.</li>
-        <li>• Em empate ou partida anulada, a taxa de entrada é devolvida aos dois jogadores.</li>
-        <li>
-          • O emparelhamento começa perto do teu rating e alarga a janela
-          enquanto esperas. Contas provisórias têm uma janela maior.
-        </li>
-      </ul>
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <Button size="lg" :disabled="searching || !canSearch" @click="startQueue">
+            {{ searching ? 'A procurar…' : 'Procurar partida' }}
+          </Button>
+          <p class="max-w-xl text-sm text-muted-foreground">
+            Vais ficar à espera até outro jogador escolher o mesmo formato. A taxa
+            é debitada aos dois jogadores quando a partida começa.
+          </p>
+        </div>
+
+        <ul class="mt-6 space-y-2 rounded-lg border bg-background/40 p-4 text-sm text-muted-foreground">
+          <li class="flex items-start gap-2">
+            <Check class="mt-0.5 size-4 shrink-0 text-primary" />
+            O relógio corre no servidor; esgotar o tempo é derrota.
+          </li>
+          <li class="flex items-start gap-2">
+            <Check class="mt-0.5 size-4 shrink-0 text-primary" />
+            Desistência e empate por acordo também contam para o Elo.
+          </li>
+          <li class="flex items-start gap-2">
+            <Check class="mt-0.5 size-4 shrink-0 text-primary" />
+            O Elo é independente por formato: Blitz, Rapid e Classical.
+          </li>
+          <li class="flex items-start gap-2">
+            <Check class="mt-0.5 size-4 shrink-0 text-primary" />
+            Em empate ou partida anulada, a taxa de entrada é devolvida aos dois jogadores.
+          </li>
+          <li class="flex items-start gap-2">
+            <Check class="mt-0.5 size-4 shrink-0 text-primary" />
+            O emparelhamento começa perto do teu rating e alarga a janela
+            enquanto esperas. Contas provisórias têm uma janela maior.
+          </li>
+        </ul>
+      </div>
     </section>
 
-    <p class="mt-8 text-center text-sm text-muted-foreground">
+    <p class="mt-8 flex flex-wrap items-center justify-center gap-1 text-center text-sm text-muted-foreground">
       Procuras uma partida sem rating?
-      <RouterLink to="/play" class="font-semibold text-primary underline">
+      <RouterLink to="/play" class="inline-flex items-center gap-1 font-semibold text-primary underline">
+        <Sparkles class="size-4" />
         Jogar casual
       </RouterLink>
     </p>

@@ -3,6 +3,15 @@ import { computed, inject, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import axios from 'axios'
 import { toast } from 'vue-sonner'
+import {
+  Check,
+  Coins,
+  Crown,
+  Layers,
+  Palette,
+  RefreshCw,
+  ShoppingBag,
+} from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
@@ -25,16 +34,19 @@ const sections = [
     type: 'theme',
     title: 'Temas de tabuleiro',
     description: 'Cores das casas e da moldura do tabuleiro.',
+    icon: Palette,
   },
   {
     type: 'pieces',
     title: 'Estilos de peças',
     description: 'Acabamento e cores das peças brancas e pretas.',
+    icon: Layers,
   },
   {
     type: 'king',
     title: 'Ícones de dama',
     description: 'A coroa que aparece nas peças promovidas a dama.',
+    icon: Crown,
   },
 ]
 
@@ -168,14 +180,19 @@ const selectedSummary = computed(() => {
   return names.length > 0 ? names.join(' · ') : 'A usar o aspeto predefinido'
 })
 
+const ownedCount = computed(() => items.value.filter((item) => item.owned).length)
+
 onMounted(load)
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1200px] px-4 py-8 sm:px-10">
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-10">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-3xl font-extrabold">Loja</h1>
+        <h1 class="flex items-center gap-2 text-3xl font-extrabold">
+          <ShoppingBag class="size-7 text-primary" />
+          Loja
+        </h1>
         <p class="mt-2 max-w-2xl text-muted-foreground">
           Personaliza o tabuleiro e as peças com temas, estilos e ícones
           comprados com DamaCoins.
@@ -185,43 +202,87 @@ onMounted(load)
       <div class="flex flex-wrap items-center gap-3">
         <span
           v-if="authStore.isLoggedIn"
-          class="rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold"
+          class="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm font-semibold"
         >
+          <Coins class="size-4 text-primary" />
           Saldo: <span class="tabular-nums">{{ balance }} Ð</span>
         </span>
         <Button as-child variant="outline" class="border-foreground">
-          <RouterLink to="/themes">Os meus temas</RouterLink>
+          <RouterLink to="/themes">
+            <Palette class="size-4" />
+            Os meus temas
+          </RouterLink>
+        </Button>
+        <Button
+          variant="outline"
+          class="border-foreground"
+          :disabled="loading"
+          @click="load"
+        >
+          <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
+          Atualizar
         </Button>
       </div>
     </div>
 
-    <p class="mt-4 text-sm text-muted-foreground">
-      Seleção atual: <span class="font-semibold text-foreground">{{ selectedSummary }}</span>
-    </p>
+    <div
+      v-if="!loading && !error"
+      class="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm"
+    >
+      <span class="font-semibold">
+        Seleção atual:
+        <span class="font-normal text-muted-foreground">{{ selectedSummary }}</span>
+      </span>
+      <span
+        v-if="authStore.isLoggedIn"
+        class="ml-auto rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-primary"
+      >
+        {{ ownedCount }} {{ ownedCount === 1 ? 'item desbloqueado' : 'itens desbloqueados' }}
+      </span>
+    </div>
 
     <div
       v-if="!authStore.isLoggedIn"
-      class="mt-4 rounded-xl border border-[#E0C9A0] bg-[#FBF4E6] px-4 py-3 text-sm"
+      class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E0C9A0] bg-[#FBF4E6] px-4 py-3 text-sm"
     >
+      <span>
+        Entra na tua conta para comprar itens com DamaCoins. Os itens gratuitos
+        já podem ser usados por convidados.
+      </span>
       <RouterLink to="/login" class="font-semibold text-primary underline">
-        Entra na tua conta
+        Entrar
       </RouterLink>
-      para comprar itens com DamaCoins. Os itens gratuitos já podem ser usados por
-      convidados.
     </div>
 
     <p v-if="loading" class="mt-8 text-sm text-muted-foreground">A carregar a loja…</p>
 
-    <p v-else-if="error" role="alert" class="mt-8 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-      {{ error }}
-    </p>
+    <div
+      v-else-if="error"
+      role="alert"
+      class="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700"
+    >
+      <span>{{ error }}</span>
+      <Button size="sm" variant="outline" class="border-red-300" @click="load">
+        Tentar novamente
+      </Button>
+    </div>
 
     <template v-else>
       <section v-for="section in sections" :key="section.type" class="mt-8">
         <div class="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 class="text-xl font-bold">{{ section.title }}</h2>
-            <p class="mt-1 text-sm text-muted-foreground">{{ section.description }}</p>
+          <div class="flex items-start gap-3">
+            <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-secondary text-primary">
+              <component :is="section.icon" class="size-5" />
+            </span>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xl font-bold">{{ section.title }}</h2>
+                <span class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                  {{ itemsFor(section.type).length }}
+                </span>
+              </div>
+              <p class="mt-0.5 text-sm text-muted-foreground">{{ section.description }}</p>
+            </div>
           </div>
 
           <Button
@@ -235,11 +296,18 @@ onMounted(load)
           </Button>
         </div>
 
-        <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div
+          v-if="itemsFor(section.type).length === 0"
+          class="mt-4 rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground"
+        >
+          Ainda não há itens nesta categoria.
+        </div>
+
+        <div v-else class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <article
             v-for="item in itemsFor(section.type)"
             :key="item.key"
-            class="flex flex-col rounded-xl border bg-card p-4"
+            class="flex flex-col rounded-xl border bg-card p-4 transition-shadow hover:shadow-sm"
             :class="isSelected(item) ? 'border-2 border-primary' : 'border-border'"
           >
             <div
@@ -303,15 +371,21 @@ onMounted(load)
                 <h3 class="font-bold">{{ item.name }}</h3>
                 <span
                   v-if="isSelected(item)"
-                  class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary"
+                  class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary"
                 >
                   Em uso
                 </span>
                 <span
-                  v-else-if="item.owned"
-                  class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary"
+                  v-else-if="item.owned && item.price === 0"
+                  class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary"
                 >
                   Grátis
+                </span>
+                <span
+                  v-else-if="item.owned"
+                  class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-primary"
+                >
+                  Comprado
                 </span>
               </div>
               <p class="mt-1 text-sm text-muted-foreground">{{ item.description }}</p>
@@ -323,6 +397,8 @@ onMounted(load)
               :disabled="!canClick(item)"
               @click="onAction(item)"
             >
+              <Check v-if="item.owned || isSelected(item)" class="size-4" />
+              <Coins v-else-if="authStore.isLoggedIn" class="size-4" />
               {{ actionLabel(item) }}
             </Button>
           </article>
