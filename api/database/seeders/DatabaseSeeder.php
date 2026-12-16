@@ -45,6 +45,7 @@ class DatabaseSeeder extends Seeder
         User::where('email', 'test@example.com')->update(['role' => 'admin']);
 
         $this->call(DomainSeeder::class);
+        $this->call(DemoActivitySeeder::class);
         $this->call(ShopSeeder::class);
     }
 }
