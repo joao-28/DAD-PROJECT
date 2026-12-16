@@ -303,6 +303,13 @@ test('stats summarise the authenticated player finished games', function () {
         'time_control' => 'rapid',
     ]);
 
+    RatingHistory::factory()->create([
+        'user_id' => $user->id,
+        'format' => 'blitz',
+        'rating_before' => 1000,
+        'rating_after' => 1016,
+    ]);
+
     $this->actingAs($user, 'sanctum')
         ->getJson('/api/stats')
         ->assertOk()
@@ -311,5 +318,8 @@ test('stats summarise the authenticated player finished games', function () {
         ->assertJsonPath('data.summary.losses', 1)
         ->assertJsonPath('data.summary.draws', 1)
         ->assertJsonPath('data.formats.blitz.games', 2)
-        ->assertJsonPath('data.formats.rapid.games', 1);
+        ->assertJsonPath('data.formats.rapid.games', 1)
+        ->assertJsonPath('data.rating_history.blitz.0.rating_before', 1000)
+        ->assertJsonPath('data.rating_history.blitz.0.rating_after', 1016)
+        ->assertJsonPath('data.rating_history.blitz.0.rating_delta', 16);
 });

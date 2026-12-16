@@ -12,6 +12,8 @@ const authStore = useAuthStore()
 const stats = ref(null)
 const loading = ref(false)
 const error = ref(null)
+const historyFormat = ref('rapid')
+const hoveredPoint = ref(null)
 
 const formats = [
   { id: 'blitz', label: 'Blitz', hint: 'Partidas muito rápidas' },
@@ -51,6 +53,155 @@ const formatRows = computed(() =>
     }
   }),
 )
+
+const historyEntries = computed(
+  () => stats.value?.rating_history?.[historyFormat.value] ?? [],
+)
+
+const historyFormatMeta = computed(
+  () => formats.find((format) => format.id === historyFormat.value) ?? formats[0],
+)
+
+const historySummary = computed(() => {
+  const entries = historyEntries.value
+
+  if (entries.length === 0) return null
+
+  const start = Number(entries[0].rating_before) || 0
+  const end = Number(entries[entries.length - 1].rating_after) || 0
+  const ratings = [start, ...entries.map((entry) => Number(entry.rating_after) || 0)]
+
+  return {
+    current: end,
+    change: end - start,
+    best: Math.max(...ratings),
+    worst: Math.min(...ratings),
+    games: entries.length,
+  }
+})
+
+const chartData = computed(() => {
+  const entries = historyEntries.value
+
+  if (entries.length === 0) return null
+
+  const raw = [
+    {
+      rating: Number(entries[0].rating_before) || 0,
+      date: entries[0].created_at,
+      delta: null,
+    },
+    ...entries.map((entry) => ({
+      rating: Number(entry.rating_after) || 0,
+      date: entry.created_at,
+      delta: Number(entry.rating_delta) || 0,
+    })),
+  ]
+
+  const values = raw.map((point) => point.rating)
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const spread = max - min
+  const padding = spread === 0 ? 50 : Math.max(12, spread * 0.18)
+  const low = Math.floor((min - padding) / 10) * 10
+  const high = Math.ceil((max + padding) / 10) * 10
+
+  const width = 720
+  const height = 260
+  const left = 48
+  const right = 18
+  const top = 20
+  const bottom = height - 32
+  const plotWidth = width - left - right
+  const plotHeight = bottom - top
+  const stepX = raw.length > 1 ? plotWidth / (raw.length - 1) : 0
+
+  const points = raw.map((point, index) => ({
+    ...point,
+    x: raw.length > 1 ? left + stepX * index : left + plotWidth / 2,
+    y: top + ((high - point.rating) / (high - low)) * plotHeight,
+  }))
+
+  const line = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
+    .join(' ')
+
+  const lastPoint = points[points.length - 1]
+  const firstPoint = points[0]
+  const area = `${line} L ${lastPoint.x.toFixed(2)} ${bottom.toFixed(2)} L ${firstPoint.x.toFixed(2)} ${bottom.toFixed(2)} Z`
+
+  const grid = Array.from({ length: 4 }, (_, index) => {
+    const ratio = index / 3
+    const value = Math.round(low + (high - low) * ratio)
+    const y = top + plotHeight - ratio * plotHeight
+
+    return { value, y }
+  })
+
+  return {
+    points,
+    line,
+    area,
+    grid,
+    width,
+    height,
+    left,
+    right: left + plotWidth,
+    top,
+    bottom,
+    first: firstPoint,
+    last: lastPoint,
+  }
+})
+
+const activePoint = computed(() => {
+  if (!chartData.value) return null
+
+  const index = hoveredPoint.value ?? chartData.value.points.length - 1
+
+  return chartData.value.points[index] ?? chartData.value.last
+})
+
+const selectHistoryFormat = (format) => {
+  historyFormat.value = format
+  hoveredPoint.value = null
+}
+
+const safeDate = (value) => {
+  if (!value) return null
+
+  const date = new Date(value)
+
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+const formatShortDate = (value) => {
+  const date = safeDate(value)
+
+  if (!date) return ''
+
+  return new Intl.DateTimeFormat('pt-PT', {
+    day: '2-digit',
+    month: 'short',
+  }).format(date)
+}
+
+const formatFullDate = (value) => {
+  const date = safeDate(value)
+
+  if (!date) return '—'
+
+  return new Intl.DateTimeFormat('pt-PT', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
+
+const formatDelta = (delta) => {
+  if (delta === null || delta === undefined) return 'Início'
+
+  return `${delta > 0 ? '+' : ''}${delta}`
+}
 
 const summaryRate = computed(() => Number(summary.value.win_rate) || 0)
 
@@ -229,6 +380,213 @@ onMounted(load)
             <span class="size-2 rounded-full bg-red-500" />
             Derrotas {{ summary.losses }}
           </span>
+        </div>
+      </section>
+
+      <section class="mt-6 rounded-xl border bg-card p-5">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 class="flex items-center gap-2 text-lg font-bold">
+              <TrendingUp class="size-5 text-primary" />
+              Evolução do rating
+            </h2>
+            <p class="mt-1 text-sm text-muted-foreground">
+              Rating em {{ historyFormatMeta.label }} após cada partida ranked.
+              <span v-if="historySummary">
+                {{ historySummary.games }} {{ historySummary.games === 1 ? 'partida registada' : 'partidas registadas' }}.
+              </span>
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button
+              v-for="format in formats"
+              :key="format.id"
+              type="button"
+              class="min-h-9 rounded-lg border px-3 text-sm font-semibold transition-colors"
+              :class="
+                historyFormat === format.id
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border bg-background hover:border-primary/50'
+              "
+              @click="selectHistoryFormat(format.id)"
+            >
+              {{ format.label }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="historySummary" class="mt-4 grid gap-3 sm:grid-cols-4">
+          <div class="rounded-lg border bg-background/40 p-3">
+            <p class="text-xs font-semibold text-muted-foreground">Rating atual</p>
+            <p class="mt-1 text-2xl font-extrabold tabular-nums">{{ historySummary.current }}</p>
+          </div>
+          <div class="rounded-lg border bg-background/40 p-3">
+            <p class="text-xs font-semibold text-muted-foreground">Variação no período</p>
+            <p
+              class="mt-1 text-2xl font-extrabold tabular-nums"
+              :class="
+                historySummary.change > 0
+                  ? 'text-green-700'
+                  : historySummary.change < 0
+                    ? 'text-red-700'
+                    : ''
+              "
+            >
+              {{ formatDelta(historySummary.change) }}
+            </p>
+          </div>
+          <div class="rounded-lg border bg-background/40 p-3">
+            <p class="text-xs font-semibold text-muted-foreground">Melhor rating</p>
+            <p class="mt-1 text-2xl font-extrabold tabular-nums text-primary">{{ historySummary.best }}</p>
+          </div>
+          <div class="rounded-lg border bg-background/40 p-3">
+            <p class="text-xs font-semibold text-muted-foreground">Pior rating</p>
+            <p class="mt-1 text-2xl font-extrabold tabular-nums">{{ historySummary.worst }}</p>
+          </div>
+        </div>
+
+        <div
+          v-if="historySummary && chartData"
+          class="mt-4 rounded-lg border bg-background/40 p-3"
+        >
+          <div class="mb-1 flex flex-wrap items-center justify-between gap-2 px-1">
+            <p class="text-sm font-bold">
+              <template v-if="activePoint">
+                {{ activePoint.rating }} Elo
+                <span
+                  class="ml-1 text-xs font-semibold"
+                  :class="
+                    activePoint.delta > 0
+                      ? 'text-green-700'
+                      : activePoint.delta < 0
+                        ? 'text-red-700'
+                        : 'text-muted-foreground'
+                  "
+                >
+                  ({{ formatDelta(activePoint.delta) }})
+                </span>
+              </template>
+            </p>
+            <p class="text-xs text-muted-foreground">
+              {{ activePoint ? formatFullDate(activePoint.date) : '' }}
+            </p>
+          </div>
+
+          <svg
+            :viewBox="`0 0 ${chartData.width} ${chartData.height}`"
+            class="h-auto w-full"
+            role="img"
+            :aria-label="`Gráfico da evolução do rating em ${historyFormatMeta.label}`"
+          >
+            <defs>
+              <linearGradient id="ratingChartFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#7FA85C" stop-opacity="0.32" />
+                <stop offset="100%" stop-color="#7FA85C" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+
+            <line
+              v-for="line in chartData.grid"
+              :key="`grid-${line.value}`"
+              :x1="chartData.left"
+              :x2="chartData.right"
+              :y1="line.y"
+              :y2="line.y"
+              class="text-border"
+              stroke="currentColor"
+              stroke-dasharray="3 4"
+            />
+
+            <text
+              v-for="line in chartData.grid"
+              :key="`label-${line.value}`"
+              :x="chartData.left - 8"
+              :y="line.y + 4"
+              text-anchor="end"
+              class="text-[10px] text-muted-foreground"
+              fill="currentColor"
+            >
+              {{ line.value }}
+            </text>
+
+            <path :d="chartData.area" fill="url(#ratingChartFill)" />
+
+            <path
+              :d="chartData.line"
+              fill="none"
+              stroke="#4F7A35"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+
+            <line
+              v-if="activePoint"
+              :x1="activePoint.x"
+              :x2="activePoint.x"
+              :y1="chartData.top"
+              :y2="chartData.bottom"
+              class="text-primary"
+              stroke="currentColor"
+              stroke-opacity="0.35"
+              stroke-dasharray="4 4"
+            />
+
+            <g
+              v-for="(point, index) in chartData.points"
+              :key="index"
+              @mouseenter="hoveredPoint = index"
+              @mouseleave="hoveredPoint = null"
+            >
+              <circle :cx="point.x" :cy="point.y" r="12" fill="transparent" />
+              <circle
+                :cx="point.x"
+                :cy="point.y"
+                :r="
+                  hoveredPoint === index ||
+                  (hoveredPoint === null && index === chartData.points.length - 1)
+                    ? 5
+                    : 3.5
+                "
+                fill="#FFFFFF"
+                stroke="#4F7A35"
+                :stroke-width="hoveredPoint === index ? 3 : 2"
+              />
+            </g>
+
+            <text
+              :x="chartData.first.x"
+              :y="chartData.height - 8"
+              text-anchor="start"
+              class="text-[10px] text-muted-foreground"
+              fill="currentColor"
+            >
+              {{ formatShortDate(chartData.first.date) }}
+            </text>
+
+            <text
+              :x="chartData.last.x"
+              :y="chartData.height - 8"
+              text-anchor="end"
+              class="text-[10px] text-muted-foreground"
+              fill="currentColor"
+            >
+              {{ formatShortDate(chartData.last.date) }}
+            </text>
+          </svg>
+
+          <p class="mt-1 px-1 text-[11px] text-muted-foreground">
+            Passa o rato sobre os pontos para ver o detalhe de cada partida.
+          </p>
+        </div>
+
+        <div
+          v-else
+          class="mt-4 rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground"
+        >
+          Ainda não há histórico de rating em {{ historyFormatMeta.label }}. O gráfico
+          aparece depois da primeira partida ranked neste formato.
         </div>
       </section>
 

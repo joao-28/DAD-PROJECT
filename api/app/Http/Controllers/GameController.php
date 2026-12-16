@@ -8,6 +8,7 @@ use App\Http\Requests\StoreGameRequest;
 use App\Http\Resources\GameResource;
 use App\Http\Resources\MoveResource;
 use App\Models\Game;
+use App\Models\RatingHistory;
 use App\Models\User;
 use App\Services\GameSettlementService;
 use App\Services\RankedGameService;
@@ -109,6 +110,31 @@ class GameController extends Controller
             ? round($summary['wins'] / $summary['games'] * 100, 1)
             : 0;
 
+        $historyByFormat = RatingHistory::query()
+            ->where('user_id', $user->id)
+            ->orderBy('id')
+            ->get()
+            ->groupBy('format');
+
+        $ratingHistory = collect(User::RATING_FORMATS)
+            ->mapWithKeys(function (string $format) use ($historyByFormat): array {
+                $entries = $historyByFormat->get($format, collect())
+                    ->take(-50)
+                    ->values()
+                    ->map(fn (RatingHistory $entry): array => [
+                        'id' => $entry->id,
+                        'game_id' => $entry->game_id,
+                        'rating_before' => (int) $entry->rating_before,
+                        'rating_after' => (int) $entry->rating_after,
+                        'rating_delta' => (int) $entry->rating_after - (int) $entry->rating_before,
+                        'created_at' => $entry->created_at?->toIso8601String(),
+                    ])
+                    ->all();
+
+                return [$format => $entries];
+            })
+            ->all();
+
         return response()->json([
             'data' => [
                 'summary' => $summary,
@@ -118,6 +144,7 @@ class GameController extends Controller
                         $format => $user->ratingForFormat($format),
                     ])
                     ->all(),
+                'rating_history' => $ratingHistory,
             ],
         ]);
     }
