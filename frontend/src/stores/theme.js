@@ -6,15 +6,6 @@ const STORAGE_KEY = 'damas.boardTheme'
 const SELECTIONS_KEY = 'damas.shopSelections'
 const SELECTION_TYPES = ['theme', 'pieces', 'king']
 
-export const THEME_ROLES = [
-  { id: 'light_square', label: 'Casa clara' },
-  { id: 'dark_square', label: 'Casa escura' },
-  { id: 'white_piece', label: 'Peça branca' },
-  { id: 'black_piece', label: 'Peça preta' },
-  { id: 'white_king', label: 'Dama branca' },
-  { id: 'black_king', label: 'Dama preta' },
-]
-
 const readStored = () => {
   try {
     const stored = localStorage.getItem(STORAGE_KEY)

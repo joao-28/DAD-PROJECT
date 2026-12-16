@@ -9,30 +9,22 @@ use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
-test('a user can create a board theme with uploaded faces', function () {
+test('a regular user cannot create custom board themes', function () {
     Storage::fake('public');
 
     $user = User::factory()->create();
 
-    $response = $this->actingAs($user, 'sanctum')->post('/api/board-themes', [
+    $this->actingAs($user, 'sanctum')->postJson('/api/board-themes', [
         'name' => 'Clássico',
         'description' => 'Tema de teste',
         'visibility' => 'private',
         'faces' => [
             ['role' => 'light_square', 'image' => UploadedFile::fake()->image('light.png')],
-            ['role' => 'dark_square', 'image' => UploadedFile::fake()->image('dark.png')],
-            ['role' => 'white_piece', 'image' => UploadedFile::fake()->image('white.png')],
         ],
-    ]);
+    ])->assertForbidden();
 
-    $response
-        ->assertCreated()
-        ->assertJsonPath('data.name', 'Clássico')
-        ->assertJsonCount(3, 'data.faces');
-
-    expect(BoardTheme::query()->count())->toBe(1)
-        ->and(CardFace::query()->count())->toBe(3)
-        ->and(BoardTheme::query()->first()->user_id)->toBe($user->id);
+    expect(BoardTheme::query()->count())->toBe(0)
+        ->and(CardFace::query()->count())->toBe(0);
 });
 
 test('the theme list hides private themes from other players', function () {

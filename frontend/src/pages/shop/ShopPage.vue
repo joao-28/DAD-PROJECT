@@ -177,8 +177,8 @@ onMounted(load)
       <div>
         <h1 class="text-3xl font-extrabold">Loja</h1>
         <p class="mt-2 max-w-2xl text-muted-foreground">
-          Personaliza o tabuleiro e as peças com itens pré-criados comprados com
-          DamaCoins. Para criares um tema com as tuas imagens, usa a área de Temas.
+          Personaliza o tabuleiro e as peças com temas, estilos e ícones
+          comprados com DamaCoins.
         </p>
       </div>
 

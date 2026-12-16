@@ -19,12 +19,12 @@ class BoardThemePolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return $user->role === 'admin';
     }
 
     public function update(User $user, BoardTheme $boardTheme): bool
     {
-        return $user->role === 'admin' || $boardTheme->user_id === $user->id;
+        return $user->role === 'admin';
     }
 
     public function delete(User $user, BoardTheme $boardTheme): bool
