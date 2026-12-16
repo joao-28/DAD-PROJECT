@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ChevronDown } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
@@ -10,14 +10,23 @@ import logo from '@/assets/checkers-icon.png'
 
 const authStore = useAuthStore()
 const route = useRoute()
+const router = useRouter()
 const playMenu = ref(null)
 const accountMenu = ref(null)
 const playOpen = ref(false)
 const accountOpen = ref(false)
 
-const isAdmin = computed(() => authStore.currentUser?.role === 'admin')
+const isAdmin = computed(() => authStore.isAdmin)
+const isActualAdmin = computed(() => authStore.isActualAdmin)
 
 const links = computed(() => {
+  if (isAdmin.value) {
+    return [
+      { label: 'Torneios', to: '/tournaments' },
+      { label: 'Administração', to: '/admin' },
+    ]
+  }
+
   const items = [
     { label: 'Torneios', to: '/tournaments' },
     { label: 'Assistir', to: '/watch' },
@@ -29,15 +38,21 @@ const links = computed(() => {
     items.push({ label: 'Histórico', to: '/history' })
   }
 
-  if (isAdmin.value) {
-    items.push({ label: 'Admin', to: '/admin' })
-  }
-
   return items
 })
 
 const accountLinks = computed(() => {
-  const items = [
+  if (isAdmin.value) {
+    return [
+      { label: 'Visão geral', to: '/admin' },
+      { label: 'Utilizadores', to: '/admin/users' },
+      { label: 'Financeiro', to: '/admin/finance' },
+      { label: 'Definições', to: '/admin/settings' },
+      { label: 'Suporte', to: '/admin/support' },
+    ]
+  }
+
+  return [
     { label: 'Perfil', to: '/profile' },
     { label: 'Carteira', to: '/wallet' },
     { label: 'Temas', to: '/themes' },
@@ -46,12 +61,6 @@ const accountLinks = computed(() => {
     { label: 'Estatísticas', to: '/statistics' },
     { label: 'Definições', to: '/settings' },
   ]
-
-  if (isAdmin.value) {
-    items.push({ label: 'Administração', to: '/admin' })
-  }
-
-  return items
 })
 
 const playLinks = [
@@ -110,6 +119,21 @@ watch(() => route.fullPath, () => {
   closeAccountMenu()
 })
 
+const handleActAsPlayer = () => {
+  closeAccountMenu()
+  authStore.actAsPlayer()
+
+  if (route.path.startsWith('/admin')) {
+    router.push('/')
+  }
+}
+
+const handleActAsAdmin = () => {
+  closeAccountMenu()
+  authStore.actAsAdmin()
+  router.push('/admin')
+}
+
 const logout = () => {
   closeAccountMenu()
   toast.promise(authStore.logout(), {
@@ -148,7 +172,7 @@ const logout = () => {
       <nav
         class="order-3 flex w-full flex-wrap justify-center gap-x-1 gap-y-1 text-[15px] sm:order-2 sm:w-auto sm:justify-start"
       >
-        <details ref="playMenu" class="relative" @toggle="onPlayToggle">
+        <details v-if="!isAdmin" ref="playMenu" class="relative" @toggle="onPlayToggle">
           <summary
             class="flex cursor-pointer list-none items-center gap-1 rounded-md px-3 py-1.5 transition-colors [&::-webkit-details-marker]:hidden"
             :class="
@@ -197,7 +221,7 @@ const logout = () => {
 
       <div class="order-2 flex items-center gap-3 text-sm sm:order-3">
         <span
-          v-if="authStore.isLoggedIn"
+          v-if="authStore.isLoggedIn && !isAdmin"
           class="inline-flex items-center gap-2 rounded-md border border-white/25 bg-[#3F6630] px-3 py-2 font-normal text-white"
           title="Saldo da carteira"
         >
@@ -224,7 +248,7 @@ const logout = () => {
           </summary>
 
           <div
-            class="absolute right-0 top-full z-50 mt-2 w-48 rounded-lg border border-border bg-card p-1 shadow-lg"
+            class="absolute right-0 top-full z-50 mt-2 w-56 rounded-lg border border-border bg-card p-1 shadow-lg"
           >
             <RouterLink
               v-for="item in accountLinks"
@@ -236,6 +260,27 @@ const logout = () => {
               {{ item.label }}
             </RouterLink>
 
+            <template v-if="isActualAdmin">
+              <div class="my-1 border-t"></div>
+              <button
+                v-if="isAdmin"
+                type="button"
+                class="block w-full rounded-md px-3 py-2 text-left text-sm font-semibold text-foreground hover:bg-secondary"
+                @click="handleActAsPlayer"
+              >
+                Agir como jogador
+              </button>
+              <button
+                v-else
+                type="button"
+                class="block w-full rounded-md px-3 py-2 text-left text-sm font-semibold text-primary hover:bg-secondary"
+                @click="handleActAsAdmin"
+              >
+                Voltar a administração
+              </button>
+            </template>
+
+            <div class="my-1 border-t"></div>
             <button
               type="button"
               class="block w-full rounded-md px-3 py-2 text-left text-sm font-semibold text-red-700 hover:bg-red-50"

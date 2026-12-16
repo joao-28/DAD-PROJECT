@@ -82,7 +82,7 @@ const playerAdmin = (color) => {
 
   return (
     String(player?.id ?? '') === gameStore.myID &&
-    authStore.currentUser?.role === 'admin'
+    authStore.isAdmin
   )
 }
 

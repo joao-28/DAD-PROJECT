@@ -51,7 +51,7 @@ watch(tab, load, { immediate: true })
   <div class="mx-auto flex max-w-[1200px] flex-col gap-5 p-5 sm:p-10">
     <h1 class="text-3xl font-extrabold">Torneios</h1>
 
-    <Button v-if="authStore.currentUser?.role === 'admin'" as-child class="self-start">
+    <Button v-if="authStore.isAdmin" as-child class="self-start">
       <RouterLink to="/tournaments/new">Criar torneio</RouterLink>
     </Button>
 

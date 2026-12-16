@@ -193,7 +193,7 @@ router.beforeEach((to) => {
     return { path: '/login' }
   }
 
-  if (authStore.currentUser?.role !== 'admin') {
+  if (!authStore.isAdmin) {
     return { path: '/' }
   }
 

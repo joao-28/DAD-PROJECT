@@ -5,11 +5,15 @@ import { useAPIStore } from './api'
 export const useAuthStore = defineStore('auth', () => {
   const apiStore = useAPIStore()
   const currentUser = ref(undefined)
+  const actingAsPlayer = ref(false)
 
   watch(
     () => apiStore.token,
     (token) => {
-      if (!token) currentUser.value = undefined
+      if (!token) {
+        currentUser.value = undefined
+        actingAsPlayer.value = false
+      }
     },
     { flush: 'sync' },
   )
@@ -18,6 +22,22 @@ export const useAuthStore = defineStore('auth', () => {
     return currentUser.value !== undefined
   })
 
+  const isActualAdmin = computed(() => currentUser.value?.role === 'admin')
+
+  // Admin-only screens and shortcuts are hidden while the administrator is
+  // acting as a regular player.
+  const isAdmin = computed(() => isActualAdmin.value && !actingAsPlayer.value)
+
+  const actAsPlayer = () => {
+    if (isActualAdmin.value) {
+      actingAsPlayer.value = true
+    }
+  }
+
+  const actAsAdmin = () => {
+    actingAsPlayer.value = false
+  }
+
   const login = async (credentials) => {
     await apiStore.postLogin(credentials)
     const token = apiStore.token
@@ -25,17 +45,20 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token || apiStore.token !== token) return undefined
     // API single resources are wrapped in Laravel's `data` envelope.
     const user = response.data.data ?? response.data
+    actingAsPlayer.value = false
     currentUser.value = user
     return user
   }
 
   const logout = async () => {
     await apiStore.postLogout()
+    actingAsPlayer.value = false
     currentUser.value = undefined
   }
 
   const register = async (payload) => {
     const user = await apiStore.postRegister(payload)
+    actingAsPlayer.value = false
     currentUser.value = user
     return user
   }
@@ -43,6 +66,11 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     currentUser,
     isLoggedIn,
+    isActualAdmin,
+    isAdmin,
+    actingAsPlayer,
+    actAsPlayer,
+    actAsAdmin,
     login,
     logout,
     register,

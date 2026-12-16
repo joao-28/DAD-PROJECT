@@ -34,7 +34,7 @@ const displayPhoto = computed(
   () =>
     previewUrl.value ??
     user.value?.photo_url ??
-    (user.value?.role === 'admin' ? ADMIN_AVATAR : PLAYER_AVATAR),
+    (authStore.isAdmin ? ADMIN_AVATAR : PLAYER_AVATAR),
 )
 
 const sync = () => {

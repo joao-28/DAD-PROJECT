@@ -55,7 +55,7 @@ const create = async () => {
     <RouterLink to="/tournaments" class="text-sm font-semibold">← Torneios</RouterLink>
     <h1 class="text-3xl font-extrabold">Criar torneio</h1>
 
-    <p v-if="authStore.currentUser?.role !== 'admin'">
+    <p v-if="!authStore.isAdmin">
       Só os administradores podem criar torneios.
     </p>
 

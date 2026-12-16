@@ -505,7 +505,7 @@ watch(
           :name="topName"
           :color="topColor"
           :guest="!authStore.isLoggedIn"
-          :admin="authStore.currentUser?.role === 'admin'"
+          :admin="authStore.isAdmin"
           :show-avatar="mode !== 'bot'"
         />
         <Board
@@ -522,7 +522,7 @@ watch(
           :name="bottomName"
           :color="bottomColor"
           :guest="!authStore.isLoggedIn"
-          :admin="authStore.currentUser?.role === 'admin'"
+          :admin="authStore.isAdmin"
           :photo="authStore.currentUser?.photo_url ?? null"
         />
       </template>

@@ -193,7 +193,7 @@ onMounted(() => {
         Este torneio foi cancelado.
       </p>
 
-      <section v-if="authStore.currentUser?.role === 'admin'" class="rounded-xl border bg-card p-5">
+      <section v-if="authStore.isAdmin" class="rounded-xl border bg-card p-5">
         <h2 class="mb-3 font-bold">Administração</h2>
         <div class="flex flex-wrap gap-3">
           <Button

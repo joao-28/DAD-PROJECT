@@ -36,7 +36,7 @@ const currency = computed(() => settings.value?.currency_name ?? 'Dama')
 
 const balance = computed(() => wallet.value?.balance ?? 0)
 const balanceInEur = computed(() => (balance.value / rate.value).toFixed(2))
-const isAdmin = computed(() => authStore.currentUser?.role === 'admin')
+const isAdmin = computed(() => authStore.isAdmin)
 
 const limitFor = (type) => types.find((item) => item.id === type)?.limit ?? 10
 
