@@ -252,9 +252,9 @@ watch(
       v-else
       class="mt-3 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground"
     >
-      <RouterLink to="/login" class="font-semibold text-primary underline">
-        Entra na tua conta
-      </RouterLink>
+      <Button as-child size="xs" variant="outline" class="mr-1.5 border-foreground/25 align-middle">
+        <RouterLink to="/login">Entra na tua conta</RouterLink>
+      </Button>
       para enviar mensagens. Podes continuar a ler o chat.
     </p>
 

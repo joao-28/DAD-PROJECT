@@ -21,7 +21,9 @@ onMounted(() => {
   <Toaster />
   <AppHeader />
   <ActiveGameBanner />
-  <main>
-    <RouterView />
+  <main class="mx-auto w-full max-w-[1280px] px-3 py-6 sm:px-6 sm:py-8">
+    <div class="overflow-hidden rounded-2xl border bg-card/40 shadow-sm">
+      <RouterView />
+    </div>
   </main>
 </template>

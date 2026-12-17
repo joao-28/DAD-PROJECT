@@ -232,9 +232,9 @@ onMounted(load)
         <article class="rounded-xl border bg-card p-5">
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-lg font-bold">Transações recentes</h2>
-            <RouterLink to="/admin/finance" class="text-sm font-semibold text-primary underline">
-              Ver todas
-            </RouterLink>
+            <Button as-child size="xs" variant="outline" class="border-foreground/25 px-2.5">
+              <RouterLink to="/admin/finance">Ver todas</RouterLink>
+            </Button>
           </div>
 
           <p
@@ -277,9 +277,9 @@ onMounted(load)
         <article class="rounded-xl border bg-card p-5">
           <div class="flex items-center justify-between gap-3">
             <h2 class="text-lg font-bold">Utilizadores recentes</h2>
-            <RouterLink to="/admin/users" class="text-sm font-semibold text-primary underline">
-              Gerir utilizadores
-            </RouterLink>
+            <Button as-child size="xs" variant="outline" class="border-foreground/25 px-2.5">
+              <RouterLink to="/admin/users">Gerir utilizadores</RouterLink>
+            </Button>
           </div>
 
           <ul v-if="summary.recent_users.length > 0" class="mt-3 divide-y">

@@ -246,9 +246,9 @@ onUnmounted(() => {
         Estás como <b>{{ socketStore.identity.name }}</b>. Partidas entre
         convidados não ficam guardadas no histórico.
       </span>
-      <RouterLink to="/login" class="font-semibold text-primary underline">
-        Entrar
-      </RouterLink>
+      <Button as-child size="sm" variant="outline" class="border-foreground/25">
+        <RouterLink to="/login">Entrar</RouterLink>
+      </Button>
     </div>
 
     <section class="mt-8 overflow-hidden rounded-xl border bg-card shadow-sm">

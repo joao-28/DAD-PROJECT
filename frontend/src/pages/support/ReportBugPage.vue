@@ -249,9 +249,9 @@ const reportAnother = () => {
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-xs text-muted-foreground">
           <span v-if="!authStore.isLoggedIn">
-            <RouterLink to="/login" class="font-semibold text-primary underline">
-              Entra na tua conta
-            </RouterLink>
+            <Button as-child size="xs" variant="outline" class="mr-1 border-foreground/25 align-middle">
+              <RouterLink to="/login">Entra na tua conta</RouterLink>
+            </Button>
             para não teres de indicar o email.
           </span>
         </p>

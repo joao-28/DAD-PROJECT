@@ -249,9 +249,9 @@ onMounted(load)
         Entra na tua conta para comprar itens com DamaCoins. Os itens gratuitos
         já podem ser usados por convidados.
       </span>
-      <RouterLink to="/login" class="font-semibold text-primary underline">
-        Entrar
-      </RouterLink>
+      <Button as-child size="sm" variant="outline" class="border-foreground/25">
+        <RouterLink to="/login">Entrar</RouterLink>
+      </Button>
     </div>
 
     <p v-if="loading" class="mt-8 text-sm text-muted-foreground">A carregar a loja…</p>

@@ -195,12 +195,9 @@ onMounted(() => {
 
 <template>
   <div class="mx-auto max-w-5xl px-4 py-8 sm:px-10">
-    <RouterLink
-      to="/tournaments"
-      class="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
-    >
-      ← Torneios
-    </RouterLink>
+    <Button as-child size="sm" variant="outline" class="border-foreground/25">
+      <RouterLink to="/tournaments">← Torneios</RouterLink>
+    </Button>
 
     <div
       v-if="error"
@@ -295,10 +292,12 @@ onMounted(() => {
         </div>
 
         <div v-if="tournament.status === 'registration'" class="border-t pt-4">
-          <p v-if="!authStore.isLoggedIn" class="text-sm">
-            <RouterLink to="/login" class="font-semibold text-primary underline">Entra</RouterLink>
-            para te inscreveres.
-          </p>
+          <div v-if="!authStore.isLoggedIn" class="flex flex-wrap items-center gap-2 text-sm">
+            <Button as-child size="xs" variant="outline" class="border-foreground/25">
+              <RouterLink to="/login">Entra</RouterLink>
+            </Button>
+            <span>para te inscreveres.</span>
+          </div>
           <Button
             v-else-if="isRegistered"
             variant="outline"

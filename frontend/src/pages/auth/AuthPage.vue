@@ -99,7 +99,7 @@ const handleRegister = async () => {
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-10 sm:px-6">
+  <div class="mx-auto flex min-h-[60vh] items-center justify-center px-4 py-10 sm:px-6">
     <div class="w-full max-w-[420px]">
       <div class="mb-6 text-center">
         <h1 class="text-2xl font-bold tracking-tight">
@@ -317,19 +317,14 @@ const handleRegister = async () => {
         </div>
       </div>
 
-      <p class="mt-5 text-center text-xs text-muted-foreground">
-        {{
-          isLogin
-            ? 'Ainda não tens conta?'
-            : 'Já tens conta?'
-        }}
-        <RouterLink
-          :to="isLogin ? '/register' : '/login'"
-          class="ml-1 font-semibold text-primary hover:underline"
-        >
-          {{ isLogin ? 'Registar' : 'Entrar' }}
-        </RouterLink>
-      </p>
+      <div class="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-muted-foreground">
+        <span>{{ isLogin ? 'Ainda não tens conta?' : 'Já tens conta?' }}</span>
+        <Button as-child size="xs" variant="outline" class="border-foreground/25 px-2.5">
+          <RouterLink :to="isLogin ? '/register' : '/login'">
+            {{ isLogin ? 'Registar' : 'Entrar' }}
+          </RouterLink>
+        </Button>
+      </div>
     </div>
   </div>
 </template>

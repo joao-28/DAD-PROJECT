@@ -2,7 +2,7 @@
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import axios from 'axios'
 import { RouterLink } from 'vue-router'
-import { Radio, TrendingUp, Trophy } from '@lucide/vue'
+import { ChevronRight, Radio, TrendingUp, Trophy } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
 import { useSocketStore } from '@/stores/socket'
@@ -35,6 +35,7 @@ const liveGames = computed(() => {
 const openTournaments = ref([])
 const tournaments = computed(() => {
   const rows = openTournaments.value.map((t) => ({
+    id: t.id,
     label: `${t.name} · ${t.max_players} jogadores`,
     value: t.entry_fee > 0 ? `Entrada ${t.entry_fee} Ð` : 'Grátis',
     bold: t.is_registered === true,
@@ -59,22 +60,38 @@ const ranking = computed(() => {
   const me = authStore.currentUser
 
   const rows = topEntries.value.map((entry) => ({
-    label: `${entry.position}. ${entry.user.name}`,
+    rank: entry.position,
+    name: entry.user.name,
     value: String(entry.rating),
     bold: me?.id === entry.user.id,
-    rank: entry.position,
   }))
 
   if (me && myPosition.value && myPosition.value.position > 3) {
     rows.push({
-      label: `${myPosition.value.position}. ${me.name}`,
+      rank: myPosition.value.position,
+      name: me.name,
       value: String(myPosition.value.rating),
       bold: true,
-      rank: myPosition.value.position,
     })
   }
   return rows
 })
+
+const rankCardClass = (rank) => {
+  if (rank === 1) return 'border-[#E7D28A] bg-[#FBF4D8] dark:border-amber-400/30 dark:bg-amber-400/10'
+  if (rank === 2) return 'border-[#D5DDE2] bg-[#F1F4F6] dark:border-slate-300/20 dark:bg-slate-300/10'
+  if (rank === 3) return 'border-[#E3C3A2] bg-[#F8E9DB] dark:border-orange-400/25 dark:bg-orange-400/10'
+
+  return 'border-border bg-background/50'
+}
+
+const rankBadgeClass = (rank) => {
+  if (rank === 1) return 'bg-[#E9C96A] text-[#5A4300]'
+  if (rank === 2) return 'bg-[#D6DDE2] text-[#45525C]'
+  if (rank === 3) return 'bg-[#E3B58A] text-[#6B3B16]'
+
+  return 'bg-secondary text-primary'
+}
 
 watch(
   () => authStore.currentUser,
@@ -145,14 +162,14 @@ onMounted(async () => {
             <RouterLink to="/watch">Assistir</RouterLink>
           </Button>
         </div>
-        <p v-if="liveGames.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
+        <p v-if="liveGames.length === 0" class="flex flex-1 items-center px-4 py-5 text-sm text-muted-foreground">
           Sem partidas a decorrer.
         </p>
-        <ul v-else class="flex-1 divide-y">
+        <ul v-else class="flex-1 space-y-2 p-3">
           <li
             v-for="row in liveGames"
             :key="row.label"
-            class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+            class="flex items-center justify-between gap-3 rounded-lg border bg-background/50 px-3 py-2.5 text-sm transition-colors hover:border-primary/40"
           >
             <span class="truncate" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
             <span class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-secondary-foreground">
@@ -174,17 +191,21 @@ onMounted(async () => {
             <RouterLink to="/tournaments">Ver todos</RouterLink>
           </Button>
         </div>
-        <p v-if="tournaments.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
+        <p v-if="tournaments.length === 0" class="flex flex-1 items-center px-4 py-5 text-sm text-muted-foreground">
           Sem torneios abertos.
         </p>
-        <ul v-else class="flex-1 divide-y">
-          <li
-            v-for="row in tournaments"
-            :key="row.label"
-            class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-          >
-            <span class="truncate" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
-            <span class="shrink-0 text-xs text-muted-foreground">{{ row.value }}</span>
+        <ul v-else class="flex-1 space-y-2 p-3">
+          <li v-for="row in tournaments" :key="row.id">
+            <RouterLink
+              :to="`/tournaments/${row.id}`"
+              class="flex items-center justify-between gap-3 rounded-lg border bg-background/50 px-3 py-2.5 text-sm transition-colors hover:border-primary/50 hover:bg-secondary/50"
+            >
+              <span class="truncate" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
+              <span class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                {{ row.value }}
+                <ChevronRight class="size-3.5" />
+              </span>
+            </RouterLink>
           </li>
         </ul>
       </section>
@@ -201,25 +222,31 @@ onMounted(async () => {
             <RouterLink to="/ranking">Ver ranking</RouterLink>
           </Button>
         </div>
-        <p v-if="ranking.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
+        <p v-if="ranking.length === 0" class="flex flex-1 items-center px-4 py-5 text-sm text-muted-foreground">
           Ainda sem jogadores.
         </p>
-        <ul v-else class="flex-1 divide-y">
+        <ul v-else class="flex-1 space-y-2 p-3">
           <li
             v-for="row in ranking"
-            :key="row.label"
-            class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-            :class="[
-              row.rank === 1 ? 'bg-[#FBF4D8] dark:bg-amber-400/10' : '',
-              row.rank === 2 ? 'bg-[#F1F4F6] dark:bg-slate-300/10' : '',
-              row.rank === 3 ? 'bg-[#F8E9DB] dark:bg-orange-400/10' : '',
-            ]"
+            :key="row.rank"
+            class="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm transition-colors"
+            :class="[rankCardClass(row.rank), row.bold ? 'ring-1 ring-primary/40' : '']"
           >
-            <span class="truncate tabular-nums" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
-            <span
-              class="shrink-0 font-semibold tabular-nums"
-              :class="row.bold ? 'text-primary' : 'text-muted-foreground'"
-            >
+            <span class="flex min-w-0 items-center gap-2.5">
+              <span
+                class="grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold tabular-nums"
+                :class="rankBadgeClass(row.rank)"
+              >
+                {{ row.rank }}
+              </span>
+              <span class="min-w-0">
+                <span class="block truncate font-semibold">{{ row.name }}</span>
+                <span v-if="row.bold" class="text-[10px] font-bold uppercase tracking-wide text-primary">
+                  Tu
+                </span>
+              </span>
+            </span>
+            <span class="shrink-0 rounded-md bg-card/80 px-2 py-0.5 text-sm font-extrabold tabular-nums">
               {{ row.value }}
             </span>
           </li>

@@ -183,7 +183,9 @@ onMounted(() => {
           </div>
           <p v-if="!hasEnoughBalance" class="font-semibold text-red-700">
             Saldo insuficiente.
-            <RouterLink to="/wallet" class="underline">Carregar carteira</RouterLink>
+            <Button as-child size="xs" variant="outline" class="ml-1 border-red-300 text-red-700 hover:bg-red-50">
+              <RouterLink to="/wallet">Carregar carteira</RouterLink>
+            </Button>
           </p>
         </div>
 
@@ -260,12 +262,14 @@ onMounted(() => {
       </div>
     </section>
 
-    <p class="mt-8 flex flex-wrap items-center justify-center gap-1 text-center text-sm text-muted-foreground">
-      Procuras uma partida sem rating?
-      <RouterLink to="/play" class="inline-flex items-center gap-1 font-semibold text-primary underline">
-        <Sparkles class="size-4" />
-        Jogar casual
-      </RouterLink>
-    </p>
+    <div class="mt-8 flex flex-wrap items-center justify-center gap-2 text-center text-sm text-muted-foreground">
+      <span>Procuras uma partida sem rating?</span>
+      <Button as-child size="sm" variant="outline" class="border-foreground/25">
+        <RouterLink to="/play">
+          <Sparkles class="size-4" />
+          Jogar casual
+        </RouterLink>
+      </Button>
+    </div>
   </div>
 </template>
