@@ -5,12 +5,15 @@ import {
   CalendarDays,
   Clock,
   Coins,
+  Medal,
   Play,
   RefreshCw,
+  Swords,
   Timer,
   Trophy,
   Users,
 } from '@lucide/vue'
+import { defaultAvatarFor } from '@/lib/avatars'
 import { useSocketStore } from '@/stores/socket'
 import axios from 'axios'
 import { toast } from 'vue-sonner'
@@ -42,10 +45,124 @@ const isRegistered = computed(() =>
   tournament.value?.participants.some((p) => p.user?.id === authStore.currentUser?.id),
 )
 
-const ratingFor = (participant) => {
+const ratingOfUser = (user) => {
+  if (!user) return '—'
+
   const format = tournament.value?.time_control
-  return participant.user?.ratings?.[format]?.rating ?? participant.user?.rating ?? '—'
+  return user.ratings?.[format]?.rating ?? user.rating ?? '—'
 }
+
+const ratingFor = (participant) => ratingOfUser(participant.user)
+
+const avatarFor = (user) =>
+  defaultAvatarFor({
+    admin: user?.role === 'admin',
+    photo: user?.photo_url,
+  })
+
+const isCurrentUser = (user) => user?.id === authStore.currentUser?.id
+
+const isWinner = (game, user) => Boolean(user && game.winner?.id === user.id)
+
+const gamePlayerClass = (game, user) => {
+  if (game.status !== 'finished') return 'font-semibold text-foreground'
+  if (game.result === 'draw') return 'font-semibold text-foreground'
+  if (isWinner(game, user)) return 'font-bold text-primary'
+  return 'font-medium text-muted-foreground'
+}
+
+const resultLabel = (game) => {
+  if (game.status === 'pending') return 'Por jogar'
+  if (game.status === 'aborted') return 'Cancelada'
+  if (game.result === 'draw') return '½–½'
+  if (game.winner?.id === game.white_player?.id) return '1–0'
+  if (game.winner?.id === game.black_player?.id) return '0–1'
+  return '—'
+}
+
+const resultClass = (game) => {
+  if (game.status === 'pending') return 'bg-secondary text-primary'
+  if (game.status === 'aborted') return 'bg-muted text-muted-foreground'
+  if (game.result === 'draw') return 'bg-[#F4E7C8] text-[#7A5B00]'
+  return 'bg-primary/10 text-primary'
+}
+
+const gameGroups = computed(() => {
+  const games = [...(tournament.value?.games ?? [])]
+
+  if (isArena.value) {
+    return [
+      {
+        key: 'arena',
+        label: null,
+        games: games.sort(
+          (left, right) => (right.round_number ?? 0) - (left.round_number ?? 0) || right.id - left.id,
+        ),
+      },
+    ]
+  }
+
+  const rounds = new Map()
+
+  for (const game of games) {
+    const round = game.round_number ?? 0
+    if (!rounds.has(round)) rounds.set(round, [])
+    rounds.get(round).push(game)
+  }
+
+  return [...rounds.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([round, list]) => ({
+      key: `round-${round}`,
+      label: `Ronda ${round}`,
+      games: list.sort((left, right) => left.id - right.id),
+    }))
+})
+
+const totalGames = computed(() => tournament.value?.games?.length ?? 0)
+
+const hasRankedStandings = computed(
+  () =>
+    tournament.value?.status === 'finished' ||
+    (isArena.value && tournament.value?.status === 'running'),
+)
+
+const rowClass = (index) => {
+  if (!hasRankedStandings.value) return 'hover:bg-secondary/40'
+  if (index === 0) return 'bg-[#FBF4E0] hover:bg-[#F7ECCB]'
+  if (index === 1) return 'bg-[#F1F4F6] hover:bg-[#E8EDF1]'
+  if (index === 2) return 'bg-[#F9EFE7] hover:bg-[#F3E4D8]'
+  return 'hover:bg-secondary/40'
+}
+
+const rankBadgeClass = (index) => {
+  if (!hasRankedStandings.value) return 'bg-secondary text-primary'
+  if (index === 0) return 'bg-[#E9C96A] text-[#5A4300]'
+  if (index === 1) return 'bg-[#D6DDE2] text-[#45525C]'
+  if (index === 2) return 'bg-[#E3B58A] text-[#6B3B16]'
+  return 'bg-secondary text-primary'
+}
+
+const prizePillClass = (index) => {
+  if (index === 0) return 'bg-[#FBEFC4] text-[#8A6A00]'
+  if (index === 1) return 'bg-[#E8ECEF] text-[#5B6770]'
+  if (index === 2) return 'bg-[#F3E1D3] text-[#8A4B23]'
+  return 'bg-secondary text-primary'
+}
+
+const participantStatus = (participant) => {
+  if (participant.placement) return null
+  if (tournament.value?.status === 'running') return 'Em prova'
+  if (tournament.value?.status === 'finished') return '—'
+  if (tournament.value?.status === 'cancelled') return 'Cancelado'
+  return 'Inscrito'
+}
+
+const participantGridClass = computed(() =>
+  isArena.value
+    ? 'grid-cols-[2.25rem_minmax(0,1fr)] sm:grid-cols-[2.5rem_minmax(0,1fr)_5rem_5.5rem_6.5rem]'
+    : 'grid-cols-[2.25rem_minmax(0,1fr)] sm:grid-cols-[2.5rem_minmax(0,1fr)_5rem_7rem]',
+)
 
 const sortedParticipants = computed(() => {
   const list = [...(tournament.value?.participants ?? [])]
@@ -543,106 +660,222 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <section v-if="tournament.games?.length" class="mt-4 rounded-xl border bg-card p-5">
-        <h2 class="mb-3 font-bold">Partidas</h2>
-        <ul class="divide-y">
-          <li
-            v-for="game in tournament.games"
-            :key="game.id"
-            class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
-          >
-            <div>
-              <p class="font-semibold">
-                #{{ game.id }} ·
-                {{ isArena ? `Partida ${game.round_number}` : `Ronda ${game.round_number}` }}
-              </p>
-              <p class="mt-0.5 text-muted-foreground">
-                {{ game.white_player?.name }} vs {{ game.black_player?.name }}
-                <span v-if="game.winner" class="font-semibold text-primary">
-                  · Venceu {{ game.winner.name }}
-                </span>
-                <span v-else-if="game.status === 'finished'" class="font-semibold">
-                  · Empate
-                </span>
-                <span v-else-if="game.status === 'pending'" class="font-semibold">
-                  · Por jogar
-                </span>
-                <span v-else-if="game.status === 'aborted'" class="font-semibold">
-                  · Cancelada
-                </span>
-              </p>
+      <section v-if="totalGames > 0" class="mt-4 overflow-hidden rounded-xl border bg-card">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-5 py-3.5">
+          <h2 class="flex items-center gap-2 font-bold">
+            <Swords class="size-5 text-primary" />
+            Partidas
+            <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-primary">
+              {{ totalGames }}
+            </span>
+          </h2>
+          <span class="text-xs text-muted-foreground">
+            {{ isArena ? 'Partidas da arena por ordem de realização' : 'Emparelhamentos por ronda' }}
+          </span>
+        </div>
+
+        <div class="space-y-5 p-4 sm:p-5">
+          <div v-for="group in gameGroups" :key="group.key">
+            <div v-if="group.label" class="mb-2 flex items-center gap-2">
+              <span class="rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-bold text-primary">
+                {{ group.label }}
+              </span>
+              <span class="text-[11px] text-muted-foreground">
+                {{ group.games.length }} {{ group.games.length === 1 ? 'partida' : 'partidas' }}
+              </span>
             </div>
 
-            <Button
-              v-if="canPlay(game)"
-              size="sm"
-              :disabled="!socketStore.isOnline"
-              @click="playMatch(game)"
-            >
-              <Play class="size-4" />
-              Jogar
-            </Button>
-          </li>
-        </ul>
+            <div class="space-y-2">
+              <article
+                v-for="game in group.games"
+                :key="game.id"
+                class="rounded-xl border bg-background/70 px-3 py-2.5 transition-colors hover:border-primary/40 hover:bg-secondary/20"
+              >
+                <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                  <span
+                    v-if="isArena"
+                    class="grid h-8 min-w-8 shrink-0 place-items-center rounded-lg bg-secondary px-1.5 text-[11px] font-bold text-primary"
+                    :title="`Partida ${game.round_number}`"
+                  >
+                    #{{ game.round_number }}
+                  </span>
+
+                  <div class="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span
+                        class="size-3 shrink-0 rounded-[3px] border border-[#B9CFA6] bg-white shadow-sm"
+                        title="Brancas"
+                        aria-label="Brancas"
+                      />
+                      <div class="min-w-0">
+                        <p class="truncate text-sm" :class="gamePlayerClass(game, game.white_player)">
+                          {{ game.white_player?.name ?? '—' }}
+                        </p>
+                        <p class="text-[11px] tabular-nums text-muted-foreground">
+                          Rating {{ ratingOfUser(game.white_player) }}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      class="min-w-[4.75rem] rounded-lg px-2 py-1 text-center text-[11px] font-extrabold tabular-nums"
+                      :class="resultClass(game)"
+                    >
+                      {{ resultLabel(game) }}
+                    </span>
+
+                    <div class="flex min-w-0 items-center justify-end gap-2 text-right">
+                      <div class="min-w-0">
+                        <p class="truncate text-sm" :class="gamePlayerClass(game, game.black_player)">
+                          {{ game.black_player?.name ?? '—' }}
+                        </p>
+                        <p class="text-[11px] tabular-nums text-muted-foreground">
+                          Rating {{ ratingOfUser(game.black_player) }}
+                        </p>
+                      </div>
+                      <span
+                        class="size-3 shrink-0 rounded-[3px] border border-black/50 bg-[#26351F] shadow-sm"
+                        title="Pretas"
+                        aria-label="Pretas"
+                      />
+                    </div>
+                  </div>
+
+                  <div class="flex shrink-0 items-center gap-2">
+                    <span
+                      v-if="!isArena"
+                      class="hidden text-[11px] tabular-nums text-muted-foreground sm:inline"
+                    >
+                      #{{ game.id }}
+                    </span>
+                    <Button
+                      v-if="canPlay(game)"
+                      size="sm"
+                      :disabled="!socketStore.isOnline"
+                      @click="playMatch(game)"
+                    >
+                      <Play class="size-4" />
+                      Jogar
+                    </Button>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <section class="mt-4 rounded-xl border bg-card p-5">
-        <h2 class="mb-3 flex items-center gap-2 font-bold">
-          <Users class="size-5 text-primary" />
-          {{ isArena ? 'Classificação' : 'Jogadores' }} {{ tournament.participants.length }}/{{ tournament.max_players }}
-        </h2>
+      <section class="mt-4 overflow-hidden rounded-xl border bg-card">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-5 py-3.5">
+          <h2 class="flex items-center gap-2 font-bold">
+            <Users class="size-5 text-primary" />
+            {{ isArena ? 'Classificação' : 'Jogadores' }}
+            <span class="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold text-primary">
+              {{ tournament.participants.length }}/{{ tournament.max_players }}
+            </span>
+          </h2>
+          <span class="text-xs text-muted-foreground">
+            {{
+              isArena
+                ? 'Vitória 2 pts · Empate 1 pt · Derrota 0 pts'
+                : `Rating ${timeControlLabel(tournament.time_control)}`
+            }}
+          </span>
+        </div>
 
-        <p v-if="tournament.participants.length === 0" class="text-sm text-muted-foreground">
+        <p v-if="tournament.participants.length === 0" class="px-5 py-8 text-center text-sm text-muted-foreground">
           Ainda não há inscritos.
         </p>
 
-        <ul v-else class="divide-y">
-          <li
-            v-for="(participant, index) in sortedParticipants"
-            :key="participant.id"
-            class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
+        <template v-else>
+          <div
+            class="hidden items-center gap-3 border-b bg-background/60 px-4 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground sm:grid"
+            :class="participantGridClass"
           >
-            <div class="flex min-w-0 items-center gap-2.5">
+            <span class="text-center">#</span>
+            <span>Jogador</span>
+            <span class="text-right">Rating</span>
+            <span v-if="isArena" class="text-right">Pontos</span>
+            <span class="text-right">
+              {{ tournament.status === 'finished' ? 'Prémio' : 'Estado' }}
+            </span>
+          </div>
+
+          <ul class="divide-y">
+            <li
+              v-for="(participant, index) in sortedParticipants"
+              :key="participant.id"
+              class="grid items-center gap-3 px-4 py-3 transition-colors"
+              :class="[participantGridClass, rowClass(index)]"
+            >
               <span
-                v-if="isArena"
-                class="grid size-6 shrink-0 place-items-center rounded-full text-xs font-extrabold tabular-nums"
-                :class="
-                  index === 0
-                    ? 'bg-[#E9C96A] text-[#5A4300]'
-                    : index === 1
-                      ? 'bg-[#D6DDE2] text-[#45525C]'
-                      : index === 2
-                        ? 'bg-[#E3B58A] text-[#6B3B16]'
-                        : 'bg-secondary text-primary'
-                "
+                class="grid size-8 place-items-center rounded-full text-xs font-extrabold tabular-nums"
+                :class="rankBadgeClass(index)"
               >
                 {{ index + 1 }}
               </span>
-              <div class="min-w-0">
-                <p class="truncate font-semibold">{{ participant.user?.name }}</p>
-                <p class="text-xs text-muted-foreground">
-                  Rating {{ ratingFor(participant) }}
-                  <span v-if="isArena"> · {{ participant.wins ?? 0 }} vitórias</span>
-                </p>
-              </div>
-            </div>
 
-            <div class="flex shrink-0 flex-wrap items-center gap-2">
-              <span
-                v-if="isArena"
-                class="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-primary"
-              >
-                {{ participant.score ?? 0 }} pts
+              <div class="flex min-w-0 items-center gap-2.5">
+                <img
+                  :src="avatarFor(participant.user)"
+                  alt=""
+                  aria-hidden="true"
+                  class="size-9 shrink-0 rounded-full border border-[#B9CFA6] object-cover"
+                />
+                <div class="min-w-0">
+                  <p class="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
+                    <span class="truncate">{{ participant.user?.name ?? 'Jogador' }}</span>
+                    <span
+                      v-if="isCurrentUser(participant.user)"
+                      class="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary"
+                    >
+                      tu
+                    </span>
+                  </p>
+                  <p class="text-[11px] text-muted-foreground sm:hidden">
+                    Rating {{ ratingFor(participant) }}
+                    <span v-if="isArena">
+                      · {{ participant.wins ?? 0 }} vitórias · {{ participant.score ?? 0 }} pts
+                    </span>
+                    <span v-if="participant.placement">
+                      · {{ participant.placement }}.º · {{ participant.prize }} Ð
+                    </span>
+                  </p>
+                  <p v-if="isArena" class="hidden text-[11px] text-muted-foreground sm:block">
+                    {{ participant.wins ?? 0 }} vitórias
+                  </p>
+                  <p v-else-if="participant.seed" class="hidden text-[11px] text-muted-foreground sm:block">
+                    Cabeça de série {{ participant.seed }}
+                  </p>
+                </div>
+              </div>
+
+              <span class="hidden text-right text-sm font-semibold tabular-nums sm:block">
+                {{ ratingFor(participant) }}
               </span>
-              <span
-                v-if="participant.placement"
-                class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary"
-              >
-                {{ participant.placement }}.º · {{ participant.prize }} Ð
+
+              <span v-if="isArena" class="hidden justify-end sm:flex">
+                <span class="rounded-lg bg-primary/10 px-2.5 py-1 text-xs font-extrabold tabular-nums text-primary">
+                  {{ participant.score ?? 0 }} pts
+                </span>
               </span>
-            </div>
-          </li>
-        </ul>
+
+              <span class="hidden justify-end sm:flex">
+                <span
+                  v-if="participant.placement"
+                  class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold tabular-nums"
+                  :class="prizePillClass(index)"
+                >
+                  <Medal class="size-3.5" />
+                  {{ participant.placement }}.º · {{ participant.prize }} Ð
+                </span>
+                <span v-else class="text-[11px] font-medium text-muted-foreground">
+                  {{ participantStatus(participant) }}
+                </span>
+              </span>
+            </li>
+          </ul>
+        </template>
       </section>
     </template>
   </div>
