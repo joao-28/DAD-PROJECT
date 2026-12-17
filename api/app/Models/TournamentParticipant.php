@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'tournament_id',
     'user_id',
     'seed',
+    'score',
+    'wins',
     'status',
     'placement',
     'prize',
@@ -29,6 +31,8 @@ class TournamentParticipant extends Model
     {
         return [
             'seed' => 'integer',
+            'score' => 'integer',
+            'wins' => 'integer',
             'placement' => 'integer',
             'prize' => 'integer',
             'registered_at' => 'datetime',

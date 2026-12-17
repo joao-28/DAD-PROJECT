@@ -83,6 +83,7 @@ Route::middleware(['auth:sanctum', 'not.banned'])->group(function () {
     Route::delete('tournaments/{tournament}/register', [TournamentController::class, 'unregister']);
     Route::post('tournaments/{tournament}/start', [TournamentController::class, 'start']);
     Route::post('tournaments/{tournament}/cancel', [TournamentController::class, 'cancel']);
+    Route::post('tournaments/{tournament}/pair', [TournamentController::class, 'pair']);
 
     Route::apiResource('users', UserController::class);
     Route::patch('users/{user}/photo-url', [UserController::class, 'patchPhotoURL']);

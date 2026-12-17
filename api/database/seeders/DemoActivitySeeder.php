@@ -203,6 +203,7 @@ class DemoActivitySeeder extends Seeder
      *     max_players: int,
      *     status: string,
      *     starts_in_days: int,
+     *     duration_minutes?: int,
      *     payout_scheme: array<int, int>,
      *     participants: int
      * }>
@@ -431,6 +432,51 @@ class DemoActivitySeeder extends Seeder
             'starts_in_days' => 3,
             'payout_scheme' => [60, 25, 15],
             'participants' => 4,
+        ],
+        [
+            'name' => 'Arena Blitz de Sábado',
+            'description' => 'Arena de blitz de uma hora com partidas contínuas e classificação por pontos.',
+            'format' => 'arena',
+            'time_control' => 'blitz',
+            'min_rating' => null,
+            'max_rating' => null,
+            'entry_fee' => 100,
+            'max_players' => 16,
+            'status' => 'finished',
+            'starts_in_days' => -45,
+            'duration_minutes' => 60,
+            'payout_scheme' => [50, 30, 20],
+            'participants' => 8,
+        ],
+        [
+            'name' => 'Arena Blitz 1h',
+            'description' => 'Arena de blitz aberta durante uma hora: entra e joga quantas partidas conseguires.',
+            'format' => 'arena',
+            'time_control' => 'blitz',
+            'min_rating' => null,
+            'max_rating' => null,
+            'entry_fee' => 50,
+            'max_players' => 16,
+            'status' => 'running',
+            'starts_in_days' => 0,
+            'duration_minutes' => 60,
+            'payout_scheme' => [50, 30, 20],
+            'participants' => 8,
+        ],
+        [
+            'name' => 'Arena Rapid de Domingo',
+            'description' => 'Arena de rapid de 90 minutos com inscrições abertas.',
+            'format' => 'arena',
+            'time_control' => 'rapid',
+            'min_rating' => null,
+            'max_rating' => null,
+            'entry_fee' => 100,
+            'max_players' => 16,
+            'status' => 'registration',
+            'starts_in_days' => 4,
+            'duration_minutes' => 90,
+            'payout_scheme' => [50, 30, 20],
+            'participants' => 5,
         ],
     ];
 
@@ -726,19 +772,26 @@ class DemoActivitySeeder extends Seeder
             }
 
             DB::transaction(function () use ($definition, $players, $admin, $rake): void {
-                $startsAt = now()->addDays($definition['starts_in_days']);
+                $isArena = $definition['format'] === 'arena';
+                $duration = $isArena ? (int) ($definition['duration_minutes'] ?? 60) : null;
+                $startsAt = $isArena && $definition['status'] === 'running'
+                    ? now()->subMinutes(35)
+                    : now()->addDays($definition['starts_in_days']);
+                $endsAt = $isArena ? $startsAt->copy()->addMinutes($duration) : null;
 
                 $tournament = Tournament::query()->create([
                     'name' => $definition['name'],
                     'description' => $definition['description'],
                     'format' => $definition['format'],
                     'time_control' => $definition['time_control'],
+                    'duration_minutes' => $duration,
                     'min_rating' => $definition['min_rating'],
                     'max_rating' => $definition['max_rating'],
                     'entry_fee' => $definition['entry_fee'],
                     'max_players' => $definition['max_players'],
                     'status' => $definition['status'],
                     'starts_at' => $startsAt,
+                    'ends_at' => $endsAt,
                     'prize_pool' => 0,
                     'payout_scheme' => $definition['payout_scheme'],
                     'created_by' => $admin->id,
@@ -804,15 +857,25 @@ class DemoActivitySeeder extends Seeder
                 $tournament->refresh();
 
                 if ($definition['status'] === 'finished') {
-                    $this->awardTournamentPrizes($tournament, $ordered);
-                    $this->seedTournamentGames($tournament, $ordered);
+                    if ($isArena) {
+                        $standings = $this->seedArenaGamesAndScores($tournament, $ordered, true);
+                        $this->awardTournamentPrizes($tournament, $standings);
+                    } else {
+                        $this->awardTournamentPrizes($tournament, $ordered);
+                        $this->seedTournamentGames($tournament, $ordered);
+                    }
+
                     $tournament->participants()->update(['status' => 'finished']);
 
                     return;
                 }
 
                 if ($definition['status'] === 'running') {
-                    $this->seedTournamentGames($tournament, $ordered);
+                    if ($isArena) {
+                        $this->seedArenaGamesAndScores($tournament, $ordered, false);
+                    } else {
+                        $this->seedTournamentGames($tournament, $ordered);
+                    }
                 }
             });
         }
@@ -1021,9 +1084,83 @@ class DemoActivitySeeder extends Seeder
         }
     }
 
+    /**
+     * Creates a few finished arena games, recalculates the scores and returns
+     * the users ordered by the arena standings.
+     *
+     * @param  Collection<int, User>  $ordered
+     * @return Collection<int, User>
+     */
+    private function seedArenaGamesAndScores(Tournament $tournament, Collection $ordered, bool $finished): Collection
+    {
+        $pairs = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7]];
+        $results = $finished
+            ? ['white', 'black', 'white', 'draw', 'black', 'white', 'draw', 'black']
+            : ['white', 'draw', 'black'];
+        $limit = $finished ? count($pairs) : 3;
+
+        for ($index = 0; $index < $limit; $index++) {
+            [$first, $second] = $pairs[$index];
+
+            if ($second >= $ordered->count()) {
+                continue;
+            }
+
+            $this->createTournamentGame(
+                $tournament,
+                $ordered[$first],
+                $ordered[$second],
+                'arena',
+                $index + 1,
+                $this->tournamentGameStart($tournament, 1, $index),
+                $results[$index % count($results)],
+            );
+        }
+
+        $scores = [];
+        $wins = [];
+
+        foreach ($tournament->games()->where('status', 'finished')->get() as $game) {
+            $scores[$game->white_player_id] ??= 0;
+            $scores[$game->black_player_id] ??= 0;
+            $wins[$game->white_player_id] ??= 0;
+            $wins[$game->black_player_id] ??= 0;
+
+            if ($game->result === 'draw') {
+                $scores[$game->white_player_id] += 1;
+                $scores[$game->black_player_id] += 1;
+            } elseif ($game->winner_id !== null) {
+                $scores[$game->winner_id] += 2;
+                $wins[$game->winner_id] += 1;
+            }
+        }
+
+        foreach ($tournament->participants()->get() as $participant) {
+            $participant->update([
+                'score' => $scores[$participant->user_id] ?? 0,
+                'wins' => $wins[$participant->user_id] ?? 0,
+            ]);
+        }
+
+        return $tournament->participants()->with('user')->get()
+            ->sort(function ($left, $right): int {
+                return ((int) $right->score <=> (int) $left->score)
+                    ?: ((int) $right->wins <=> (int) $left->wins)
+                    ?: (($left->seed ?? PHP_INT_MAX) <=> ($right->seed ?? PHP_INT_MAX))
+                    ?: ($left->id <=> $right->id);
+            })
+            ->pluck('user')
+            ->filter()
+            ->values();
+    }
+
     private function tournamentGameStart(Tournament $tournament, int $round, int $slot): Carbon
     {
         $base = $tournament->starts_at ?? now()->subDays(5);
+
+        if ($tournament->format === 'arena') {
+            return $base->copy()->addMinutes($slot * 5);
+        }
 
         return $base->copy()
             ->addDays($round - 1)
@@ -1037,24 +1174,30 @@ class DemoActivitySeeder extends Seeder
         string $stage,
         int $round,
         Carbon $startedAt,
+        string $result = 'white',
     ): Game {
         $duration = match ($tournament->time_control) {
             'blitz' => 11,
             'rapid' => 24,
             default => 58,
         };
+        $winnerId = match ($result) {
+            'white' => $white->id,
+            'black' => $black->id,
+            default => null,
+        };
 
         $game = Game::query()->create([
             'white_player_id' => $white->id,
             'black_player_id' => $black->id,
-            'winner_id' => $white->id,
+            'winner_id' => $winnerId,
             'tournament_id' => $tournament->id,
             'stage' => $stage,
             'round_number' => $round,
             'time_control' => $tournament->time_control,
             'status' => 'finished',
-            'result' => 'white',
-            'result_reason' => 'capture_all',
+            'result' => $result,
+            'result_reason' => $result === 'draw' ? 'agreement' : 'capture_all',
             'is_rated' => true,
             'is_public' => true,
             'entry_fee' => 0,

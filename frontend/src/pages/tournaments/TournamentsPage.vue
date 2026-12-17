@@ -10,6 +10,7 @@ import {
   Coins,
   Plus,
   RefreshCw,
+  Timer,
   Trophy,
   Users,
 } from '@lucide/vue'
@@ -102,6 +103,23 @@ const formatDate = (value) => {
     timeStyle: 'short',
   }).format(date)
 }
+
+const formatLabel = (tournament) => {
+  if (tournament.format === 'arena') {
+    const duration = Number(tournament.duration_minutes) || 0
+    const time = duration >= 60 && duration % 60 === 0 ? `${duration / 60} h` : `${duration} min`
+
+    return duration > 0 ? `Arena · ${time}` : 'Arena'
+  }
+
+  const labels = {
+    single_elimination: 'Eliminação direta',
+    round_robin: 'Todos contra todos',
+    groups_playoff: 'Grupos + playoff',
+  }
+
+  return labels[tournament.format] ?? tournament.format
+}
 </script>
 
 <template>
@@ -113,8 +131,8 @@ const formatDate = (value) => {
           Torneios
         </h1>
         <p class="mt-2 max-w-2xl text-muted-foreground">
-          Participa em torneios de eliminação direta com entrada em DamaCoins e
-          prémios para os melhores classificados.
+          Participa em torneios de eliminação direta ou em arenas por tempo, com
+          entrada em DamaCoins e prémios para os melhores classificados.
         </p>
       </div>
 
@@ -212,6 +230,16 @@ const formatDate = (value) => {
         </div>
 
         <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span
+            v-if="tournament.format === 'arena'"
+            class="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-semibold text-primary"
+          >
+            <Timer class="size-3.5" />
+            {{ formatLabel(tournament) }}
+          </span>
+          <span v-else class="inline-flex items-center gap-1">
+            {{ formatLabel(tournament) }}
+          </span>
           <span class="inline-flex items-center gap-1">
             <Clock class="size-3.5" />
             {{ timeControlLabel(tournament.time_control) }}
@@ -219,6 +247,13 @@ const formatDate = (value) => {
           <span v-if="formatDate(tournament.starts_at)" class="inline-flex items-center gap-1">
             <CalendarDays class="size-3.5" />
             {{ formatDate(tournament.starts_at) }}
+          </span>
+          <span
+            v-if="tournament.format === 'arena' && tournament.status === 'running' && formatDate(tournament.ends_at)"
+            class="inline-flex items-center gap-1 font-semibold text-primary"
+          >
+            <Timer class="size-3.5" />
+            Termina {{ formatDate(tournament.ends_at) }}
           </span>
           <span
             v-if="tournament.is_registered"

@@ -21,6 +21,8 @@ class TournamentParticipantFactory extends Factory
             'tournament_id' => Tournament::factory(),
             'user_id' => User::factory(),
             'seed' => null,
+            'score' => 0,
+            'wins' => 0,
             'status' => 'registered',
             'placement' => null,
             'prize' => 0,

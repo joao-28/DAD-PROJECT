@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Game;
 use App\Models\Tournament;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,6 +18,26 @@ class TournamentService
     {
         if ($tournament->status !== 'registration') {
             $this->fail('Only a tournament with open registration can be started.');
+        }
+
+        if ($tournament->format === 'arena') {
+            if ($tournament->participants()->count() < 2) {
+                $this->fail('An arena needs at least 2 players to start.');
+            }
+
+            return DB::transaction(function () use ($tournament): Tournament {
+                $locked = Tournament::query()->lockForUpdate()->findOrFail($tournament->id);
+                $startsAt = now();
+                $duration = (int) ($locked->duration_minutes ?? 60);
+
+                $locked->update([
+                    'status' => 'running',
+                    'starts_at' => $startsAt,
+                    'ends_at' => $startsAt->copy()->addMinutes($duration),
+                ]);
+
+                return $locked->fresh();
+            });
         }
 
         if ($tournament->format !== 'single_elimination') {
@@ -44,6 +65,194 @@ class TournamentService
             $tournament->update(['status' => 'running']);
 
             return $tournament;
+        });
+    }
+
+    /**
+     * Pairs an arena player with the closest-scoring available opponent.
+     * Returns null while the player waits for someone else to join.
+     */
+    public function pairArena(Tournament $tournament, User $user): ?Game
+    {
+        $tournament = Tournament::query()->findOrFail($tournament->id);
+        $this->finalizeArena($tournament);
+        $tournament->refresh();
+
+        if ($tournament->format !== 'arena') {
+            $this->fail('Only arena tournaments support automatic pairing.');
+        }
+
+        if ($tournament->status !== 'running') {
+            $this->fail('This tournament is not running.');
+        }
+
+        if ($tournament->ends_at !== null && $tournament->ends_at->isPast()) {
+            $this->finalizeArena($tournament);
+            $this->fail('This arena has already ended.');
+        }
+
+        return DB::transaction(function () use ($tournament, $user): ?Game {
+            $locked = Tournament::query()->lockForUpdate()->findOrFail($tournament->id);
+            $participant = $locked->participants()->where('user_id', $user->id)->first();
+
+            if ($participant === null) {
+                $this->fail('You must join the arena first.');
+            }
+
+            $pending = $locked->games()
+                ->where('status', 'pending')
+                ->where(fn ($query) => $query
+                    ->where('white_player_id', $user->id)
+                    ->orWhere('black_player_id', $user->id))
+                ->first();
+
+            if ($pending !== null) {
+                return $pending;
+            }
+
+            $busyIds = $locked->games()
+                ->where('status', 'pending')
+                ->get()
+                ->flatMap(fn (Game $game): array => [$game->white_player_id, $game->black_player_id])
+                ->all();
+
+            $playedOpponentIds = $locked->games()
+                ->where('status', 'finished')
+                ->where(fn ($query) => $query
+                    ->where('white_player_id', $user->id)
+                    ->orWhere('black_player_id', $user->id))
+                ->get()
+                ->map(fn (Game $game): int => $game->white_player_id === $user->id
+                    ? $game->black_player_id
+                    : $game->white_player_id)
+                ->all();
+
+            $myScore = (int) $participant->score;
+
+            $opponent = $locked->participants()
+                ->where('user_id', '!=', $user->id)
+                ->get()
+                ->reject(fn ($candidate): bool => in_array($candidate->user_id, $busyIds, true))
+                ->sort(function ($left, $right) use ($myScore, $playedOpponentIds): int {
+                    $scoreCompare = abs((int) $left->score - $myScore) <=> abs((int) $right->score - $myScore);
+
+                    if ($scoreCompare !== 0) {
+                        return $scoreCompare;
+                    }
+
+                    $leftPlayed = in_array($left->user_id, $playedOpponentIds, true) ? 1 : 0;
+                    $rightPlayed = in_array($right->user_id, $playedOpponentIds, true) ? 1 : 0;
+
+                    if ($leftPlayed !== $rightPlayed) {
+                        return $leftPlayed <=> $rightPlayed;
+                    }
+
+                    return $left->id <=> $right->id;
+                })
+                ->first();
+
+            if ($opponent === null) {
+                return null;
+            }
+
+            $gamesPlayed = $locked->games()
+                ->where('status', 'finished')
+                ->where(fn ($query) => $query
+                    ->where('white_player_id', $user->id)
+                    ->orWhere('black_player_id', $user->id))
+                ->count();
+
+            $userIsWhite = $gamesPlayed % 2 === 0;
+            $nextNumber = (int) $locked->games()->max('round_number') + 1;
+
+            return $locked->games()->create([
+                'white_player_id' => $userIsWhite ? $user->id : $opponent->user_id,
+                'black_player_id' => $userIsWhite ? $opponent->user_id : $user->id,
+                'stage' => 'arena',
+                'round_number' => $nextNumber,
+                'time_control' => $locked->time_control,
+                'status' => 'pending',
+                'is_rated' => true,
+                'is_public' => true,
+                'entry_fee' => 0,
+                'prize' => 0,
+            ]);
+        });
+    }
+
+    public function finalizeExpiredArenas(): void
+    {
+        $ids = Tournament::query()
+            ->where('format', 'arena')
+            ->where('status', 'running')
+            ->whereNotNull('ends_at')
+            ->where('ends_at', '<=', now())
+            ->pluck('id');
+
+        foreach ($ids as $id) {
+            $tournament = Tournament::query()->find($id);
+
+            if ($tournament !== null) {
+                $this->finalizeArena($tournament);
+            }
+        }
+    }
+
+    public function finalizeArena(Tournament $tournament): void
+    {
+        DB::transaction(function () use ($tournament): void {
+            $locked = Tournament::query()->lockForUpdate()->find($tournament->id);
+
+            if ($locked === null || $locked->format !== 'arena' || $locked->status !== 'running') {
+                return;
+            }
+
+            if ($locked->ends_at === null || $locked->ends_at->isFuture()) {
+                return;
+            }
+
+            $locked->games()->where('status', 'pending')->update([
+                'status' => 'aborted',
+                'result_reason' => 'tournament_ended',
+                'finished_at' => now(),
+            ]);
+
+            $this->syncArenaScores($locked);
+
+            $participants = $locked->participants()->with('user')->get()
+                ->sort(function ($left, $right): int {
+                    return ((int) $right->score <=> (int) $left->score)
+                        ?: ((int) $right->wins <=> (int) $left->wins)
+                        ?: (($left->seed ?? PHP_INT_MAX) <=> ($right->seed ?? PHP_INT_MAX))
+                        ?: ($left->id <=> $right->id);
+                })
+                ->values();
+
+            $prizePool = (int) $locked->prize_pool;
+            $scheme = $locked->payout_scheme ?? [];
+
+            foreach ($participants as $index => $participant) {
+                $share = (int) ($scheme[$index] ?? 0);
+                $prize = (int) floor($prizePool * $share / 100);
+
+                $participant->update([
+                    'placement' => $index + 1,
+                    'prize' => $prize,
+                    'status' => 'finished',
+                ]);
+
+                if ($prize > 0 && $participant->user !== null) {
+                    $this->wallets->credit(
+                        $participant->user,
+                        $prize,
+                        'prize',
+                        'Tournament prize: '.$locked->name,
+                        ['tournament_id' => $locked->id],
+                    );
+                }
+            }
+
+            $locked->update(['status' => 'finished']);
         });
     }
 
@@ -79,6 +288,22 @@ class TournamentService
      */
     public function advance(Tournament $tournament): void
     {
+        if ($tournament->format === 'arena') {
+            $fresh = Tournament::query()->find($tournament->id);
+
+            if ($fresh === null) {
+                return;
+            }
+
+            $this->syncArenaScores($fresh);
+
+            if ($fresh->status === 'running') {
+                $this->finalizeArena($fresh);
+            }
+
+            return;
+        }
+
         if ($tournament->status !== 'running') {
             return;
         }
@@ -120,6 +345,40 @@ class TournamentService
 
         foreach (array_chunk($winners, 2) as [$white, $black]) {
             $this->createGame($tournament, $white, $black, $round + 1);
+        }
+    }
+
+    /**
+     * Recomputes every arena participant's score from the finished games:
+     * a win is worth 2 points, a draw 1 point and a loss 0.
+     */
+    private function syncArenaScores(Tournament $tournament): void
+    {
+        $scores = [];
+        $wins = [];
+
+        $games = $tournament->games()->where('status', 'finished')->get();
+
+        foreach ($games as $game) {
+            $scores[$game->white_player_id] ??= 0;
+            $scores[$game->black_player_id] ??= 0;
+            $wins[$game->white_player_id] ??= 0;
+            $wins[$game->black_player_id] ??= 0;
+
+            if ($game->result === 'draw') {
+                $scores[$game->white_player_id] += 1;
+                $scores[$game->black_player_id] += 1;
+            } elseif ($game->winner_id !== null) {
+                $scores[$game->winner_id] += 2;
+                $wins[$game->winner_id] += 1;
+            }
+        }
+
+        foreach ($tournament->participants()->get() as $participant) {
+            $participant->update([
+                'score' => $scores[$participant->user_id] ?? 0,
+                'wins' => $wins[$participant->user_id] ?? 0,
+            ]);
         }
     }
 

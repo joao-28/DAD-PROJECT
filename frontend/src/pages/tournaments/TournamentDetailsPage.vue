@@ -1,11 +1,13 @@
 <script setup>
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   CalendarDays,
   Clock,
   Coins,
   Play,
+  RefreshCw,
+  Timer,
   Trophy,
   Users,
 } from '@lucide/vue'
@@ -27,10 +29,70 @@ const id = route.params.id // the number in /tournaments/2
 const tournament = ref(null)
 const error = ref(null)
 const saving = ref(false)
+const searching = ref(false)
+const now = ref(Date.now())
+
+let searchTimer = null
+let clockId = null
+let refreshId = null
+
+const isArena = computed(() => tournament.value?.format === 'arena')
 
 const isRegistered = computed(() =>
   tournament.value?.participants.some((p) => p.user?.id === authStore.currentUser?.id),
 )
+
+const ratingFor = (participant) => {
+  const format = tournament.value?.time_control
+  return participant.user?.ratings?.[format]?.rating ?? participant.user?.rating ?? '—'
+}
+
+const sortedParticipants = computed(() => {
+  const list = [...(tournament.value?.participants ?? [])]
+
+  if (isArena.value) {
+    return list.sort(
+      (left, right) =>
+        (right.score ?? 0) - (left.score ?? 0) ||
+        (right.wins ?? 0) - (left.wins ?? 0) ||
+        (left.seed ?? 9999) - (right.seed ?? 9999) ||
+        left.id - right.id,
+    )
+  }
+
+  return list.sort((left, right) => {
+    if (left.placement && right.placement) return left.placement - right.placement
+    if (left.placement) return -1
+    if (right.placement) return 1
+    return (left.seed ?? 9999) - (right.seed ?? 9999) || left.id - right.id
+  })
+})
+
+const remainingMs = computed(() => {
+  if (!isArena.value || !tournament.value?.ends_at) return null
+
+  return Math.max(0, new Date(tournament.value.ends_at).getTime() - now.value)
+})
+
+const countdownLabel = computed(() => {
+  if (remainingMs.value === null) return null
+
+  const totalSeconds = Math.floor(remainingMs.value / 1000)
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  const pad = (value) => String(value).padStart(2, '0')
+
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`
+})
+
+const formatDuration = (minutes) => {
+  const value = Number(minutes) || 0
+
+  if (value >= 60 && value % 60 === 0) return `${value / 60} h`
+
+  return `${value} min`
+}
 
 const errorMessage = (exception, fallback) => {
   const errors = exception?.response?.data?.errors
@@ -97,6 +159,10 @@ const load = async () => {
   try {
     const response = await axios.get(`${apiBaseURL}/tournaments/${id}`)
     tournament.value = response.data.data
+
+    if (tournament.value.status !== 'running' && searching.value) {
+      stopSearching()
+    }
   } catch (exception) {
     error.value = errorMessage(exception, 'Não foi possível carregar o torneio.')
   }
@@ -187,9 +253,65 @@ const playMatch = (game) => {
     })
 }
 
+const stopSearching = () => {
+  searching.value = false
+
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+}
+
+const searchForMatch = async () => {
+  if (searching.value) return
+
+  searching.value = true
+
+  try {
+    const response = await axios.post(`${apiBaseURL}/tournaments/${id}/pair`)
+    const gameId = response.data?.data?.game_id
+
+    if (gameId) {
+      stopSearching()
+      playMatch({ id: gameId })
+      return
+    }
+
+    searchTimer = setTimeout(searchForMatch, 3000)
+  } catch (exception) {
+    stopSearching()
+    toast.error(errorMessage(exception, 'Não foi possível procurar partida.'))
+    await load()
+  }
+}
+
+watch(remainingMs, (value) => {
+  if (value === 0 && tournament.value?.status === 'running') load()
+})
+
 onMounted(() => {
   socketStore.init()
   load()
+  clockId = setInterval(() => {
+    now.value = Date.now()
+  }, 1000)
+  refreshId = setInterval(() => {
+    if (
+      tournament.value?.format === 'arena' &&
+      tournament.value?.status === 'running' &&
+      !saving.value &&
+      !searching.value
+    ) {
+      load()
+    }
+  }, 5000)
+})
+
+onUnmounted(() => {
+  stopSearching()
+
+  if (clockId !== null) clearInterval(clockId)
+  if (refreshId !== null) clearInterval(refreshId)
 })
 </script>
 
@@ -220,12 +342,20 @@ onMounted(() => {
           </p>
         </div>
 
-        <span
-          class="shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
-          :class="statusClass(tournament.status)"
-        >
-          {{ statusLabel(tournament.status) }}
-        </span>
+        <div class="flex shrink-0 items-center gap-2">
+          <span
+            v-if="isArena"
+            class="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-primary"
+          >
+            Arena
+          </span>
+          <span
+            class="rounded-full px-3 py-1 text-xs font-semibold"
+            :class="statusClass(tournament.status)"
+          >
+            {{ statusLabel(tournament.status) }}
+          </span>
+        </div>
       </div>
 
       <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -289,33 +419,90 @@ onMounted(() => {
               {{ formatDate(tournament.starts_at) }}
             </p>
           </div>
+
+          <div v-if="isArena && tournament.duration_minutes">
+            <p class="text-xs font-semibold text-muted-foreground">Duração</p>
+            <p class="mt-1 inline-flex items-center gap-1.5 font-semibold">
+              <Timer class="size-4 text-primary" />
+              {{ formatDuration(tournament.duration_minutes) }}
+            </p>
+          </div>
+
+          <div v-if="isArena && tournament.status === 'running' && countdownLabel">
+            <p class="text-xs font-semibold text-muted-foreground">Termina em</p>
+            <p class="mt-1 inline-flex items-center gap-1.5 font-extrabold tabular-nums text-primary">
+              <Clock class="size-4" />
+              {{ countdownLabel }}
+            </p>
+          </div>
+
+          <div v-else-if="isArena && formatDate(tournament.ends_at)">
+            <p class="text-xs font-semibold text-muted-foreground">Fim</p>
+            <p class="mt-1 inline-flex items-center gap-1.5 font-semibold">
+              <CalendarDays class="size-4 text-primary" />
+              {{ formatDate(tournament.ends_at) }}
+            </p>
+          </div>
         </div>
 
-        <div v-if="tournament.status === 'registration'" class="border-t pt-4">
+        <div
+          v-if="tournament.status === 'registration' || (isArena && tournament.status === 'running')"
+          class="border-t pt-4"
+        >
           <div v-if="!authStore.isLoggedIn" class="flex flex-wrap items-center gap-2 text-sm">
             <Button as-child size="xs" variant="outline" class="border-foreground/25">
               <RouterLink to="/login">Entra</RouterLink>
             </Button>
-            <span>para te inscreveres.</span>
+            <span>para {{ tournament.status === 'registration' ? 'te inscreveres' : 'entrares na arena' }}.</span>
           </div>
-          <Button
-            v-else-if="isRegistered"
-            variant="outline"
-            size="lg"
-            class="border-foreground"
-            :disabled="saving"
-            @click="changeRegistration('delete', 'Saíste do torneio.')"
-          >
-            Sair do torneio
-          </Button>
-          <Button
-            v-else
-            size="lg"
-            :disabled="saving"
-            @click="changeRegistration('post', 'Inscrição feita!')"
-          >
-            Inscrever-me
-          </Button>
+          <template v-else-if="tournament.status === 'registration'">
+            <Button
+              v-if="isRegistered"
+              variant="outline"
+              size="lg"
+              class="border-foreground"
+              :disabled="saving"
+              @click="changeRegistration('delete', 'Saíste do torneio.')"
+            >
+              Sair do torneio
+            </Button>
+            <Button
+              v-else
+              size="lg"
+              :disabled="saving"
+              @click="changeRegistration('post', 'Inscrição feita!')"
+            >
+              Inscrever-me
+            </Button>
+          </template>
+          <template v-else>
+            <div v-if="!isRegistered" class="flex flex-wrap items-center gap-3">
+              <Button
+                size="lg"
+                :disabled="saving"
+                @click="changeRegistration('post', 'Entraste na arena!')"
+              >
+                Entrar na arena
+              </Button>
+              <span class="text-sm text-muted-foreground">
+                Podes entrar a qualquer momento enquanto a arena decorre.
+              </span>
+            </div>
+            <div v-else class="flex flex-wrap items-center gap-3">
+              <Button
+                size="lg"
+                :disabled="searching || !socketStore.isOnline"
+                @click="searchForMatch"
+              >
+                <RefreshCw v-if="searching" class="size-4 animate-spin" />
+                <Play v-else class="size-4" />
+                {{ searching ? 'À procura de adversário…' : 'Procurar partida' }}
+              </Button>
+              <span class="text-sm text-muted-foreground">
+                Vitória vale 2 pontos · Empate 1 ponto. Joga quantas partidas conseguires até ao fim.
+              </span>
+            </div>
+          </template>
         </div>
       </section>
 
@@ -334,7 +521,7 @@ onMounted(() => {
             :disabled="saving"
             @click="startTournament"
           >
-            Iniciar torneio
+            {{ isArena ? 'Iniciar arena' : 'Iniciar torneio' }}
           </Button>
           <Button
             v-if="['draft', 'registration', 'running'].includes(tournament.status)"
@@ -366,7 +553,8 @@ onMounted(() => {
           >
             <div>
               <p class="font-semibold">
-                #{{ game.id }} · Ronda {{ game.round_number }}
+                #{{ game.id }} ·
+                {{ isArena ? `Partida ${game.round_number}` : `Ronda ${game.round_number}` }}
               </p>
               <p class="mt-0.5 text-muted-foreground">
                 {{ game.white_player?.name }} vs {{ game.black_player?.name }}
@@ -375,6 +563,12 @@ onMounted(() => {
                 </span>
                 <span v-else-if="game.status === 'finished'" class="font-semibold">
                   · Empate
+                </span>
+                <span v-else-if="game.status === 'pending'" class="font-semibold">
+                  · Por jogar
+                </span>
+                <span v-else-if="game.status === 'aborted'" class="font-semibold">
+                  · Cancelada
                 </span>
               </p>
             </div>
@@ -395,7 +589,7 @@ onMounted(() => {
       <section class="mt-4 rounded-xl border bg-card p-5">
         <h2 class="mb-3 flex items-center gap-2 font-bold">
           <Users class="size-5 text-primary" />
-          Jogadores {{ tournament.participants.length }}/{{ tournament.max_players }}
+          {{ isArena ? 'Classificação' : 'Jogadores' }} {{ tournament.participants.length }}/{{ tournament.max_players }}
         </h2>
 
         <p v-if="tournament.participants.length === 0" class="text-sm text-muted-foreground">
@@ -404,17 +598,49 @@ onMounted(() => {
 
         <ul v-else class="divide-y">
           <li
-            v-for="participant in tournament.participants"
+            v-for="(participant, index) in sortedParticipants"
             :key="participant.id"
             class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm"
           >
-            <span class="font-semibold">{{ participant.user?.name }}</span>
-            <span
-              v-if="participant.placement"
-              class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary"
-            >
-              {{ participant.placement }}.º · {{ participant.prize }} Ð
-            </span>
+            <div class="flex min-w-0 items-center gap-2.5">
+              <span
+                v-if="isArena"
+                class="grid size-6 shrink-0 place-items-center rounded-full text-xs font-extrabold tabular-nums"
+                :class="
+                  index === 0
+                    ? 'bg-[#E9C96A] text-[#5A4300]'
+                    : index === 1
+                      ? 'bg-[#D6DDE2] text-[#45525C]'
+                      : index === 2
+                        ? 'bg-[#E3B58A] text-[#6B3B16]'
+                        : 'bg-secondary text-primary'
+                "
+              >
+                {{ index + 1 }}
+              </span>
+              <div class="min-w-0">
+                <p class="truncate font-semibold">{{ participant.user?.name }}</p>
+                <p class="text-xs text-muted-foreground">
+                  Rating {{ ratingFor(participant) }}
+                  <span v-if="isArena"> · {{ participant.wins ?? 0 }} vitórias</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
+              <span
+                v-if="isArena"
+                class="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-primary"
+              >
+                {{ participant.score ?? 0 }} pts
+              </span>
+              <span
+                v-if="participant.placement"
+                class="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-primary"
+              >
+                {{ participant.placement }}.º · {{ participant.prize }} Ð
+              </span>
+            </div>
           </li>
         </ul>
       </section>
