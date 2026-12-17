@@ -1,8 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from '@/pages/home/HomePage.vue'
 import AboutPage from '@/pages/about/AboutPage.vue'
-import LoginPage from '@/pages/login/LoginPage.vue'
-import RegisterPage from '@/pages/register/RegisterPage.vue'
+import AuthPage from '@/pages/auth/AuthPage.vue'
 import SinglePlayerPage from '@/pages/singleplayer/SinglePlayerPage.vue'
 import GamePage from '@/pages/game/GamePage.vue'
 import LobbyPage from '@/pages/game/LobbyPage.vue'
@@ -42,14 +41,18 @@ const router = createRouter({
       component: AboutPage,
     },
     {
+      path: '/home',
+      redirect: '/',
+    },
+    {
       path: '/login',
       name: 'login',
-      component: LoginPage,
+      component: AuthPage,
     },
     {
       path: '/register',
       name: 'register',
-      component: RegisterPage,
+      component: AuthPage,
     },
     {
       path: '/training',
