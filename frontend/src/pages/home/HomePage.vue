@@ -62,6 +62,7 @@ const ranking = computed(() => {
     label: `${entry.position}. ${entry.user.name}`,
     value: String(entry.rating),
     bold: me?.id === entry.user.id,
+    rank: entry.position,
   }))
 
   if (me && myPosition.value && myPosition.value.position > 3) {
@@ -69,6 +70,7 @@ const ranking = computed(() => {
       label: `${myPosition.value.position}. ${me.name}`,
       value: String(myPosition.value.rating),
       bold: true,
+      rank: myPosition.value.position,
     })
   }
   return rows
@@ -103,124 +105,126 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1200px] p-5 sm:p-10">
-    <section class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_440px] lg:items-stretch">
-      <div class="flex min-w-0 flex-col gap-6">
-        <div class="flex flex-col gap-5">
-          <h1 class="text-4xl font-extrabold leading-[1.05] sm:text-[52px]">
-            Damas portuguesas, ao vivo.
-          </h1>
-          <p class="max-w-[460px] text-lg text-muted-foreground">
-            Joga contra outros jogadores, treina com o bot ou assiste a partidas
-            ranked e torneios em direto.
-          </p>
-          <div class="flex flex-wrap gap-3">
-            <Button as-child size="lg" class="h-12 px-7 text-base">
-              <RouterLink to="/play">Jogo rápido</RouterLink>
-            </Button>
-            <Button as-child size="lg" variant="outline" class="h-12 border-foreground px-7 text-base">
-              <RouterLink to="/training">Treino</RouterLink>
-            </Button>
-            <Button as-child size="lg" variant="outline" class="h-12 border-foreground px-7 text-base">
-              <RouterLink to="/game">Ranked</RouterLink>
-            </Button>
-          </div>
-        </div>
-
-        <div class="grid flex-1 gap-4 sm:grid-cols-3">
-          <section class="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div class="flex items-center justify-between gap-2 border-b px-4 py-3">
-              <h2 class="flex items-center gap-2 text-sm font-bold">
-                <span class="grid size-8 place-items-center rounded-lg bg-secondary text-primary">
-                  <Radio class="size-4" />
-                </span>
-                Em direto
-              </h2>
-              <RouterLink to="/watch" class="text-xs font-semibold text-primary hover:underline">
-                Assistir
-              </RouterLink>
-            </div>
-            <p v-if="liveGames.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
-              Sem partidas a decorrer.
-            </p>
-            <ul v-else class="flex-1 divide-y">
-              <li
-                v-for="row in liveGames"
-                :key="row.label"
-                class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-              >
-                <span class="truncate" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
-                <span class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-secondary-foreground">
-                  {{ row.value }}
-                </span>
-              </li>
-            </ul>
-          </section>
-
-          <section class="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div class="flex items-center justify-between gap-2 border-b px-4 py-3">
-              <h2 class="flex items-center gap-2 text-sm font-bold">
-                <span class="grid size-8 place-items-center rounded-lg bg-secondary text-primary">
-                  <Trophy class="size-4" />
-                </span>
-                Torneios abertos
-              </h2>
-              <RouterLink to="/tournaments" class="text-xs font-semibold text-primary hover:underline">
-                Ver todos
-              </RouterLink>
-            </div>
-            <p v-if="tournaments.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
-              Sem torneios abertos.
-            </p>
-            <ul v-else class="flex-1 divide-y">
-              <li
-                v-for="row in tournaments"
-                :key="row.label"
-                class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-              >
-                <span class="truncate" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
-                <span class="shrink-0 text-xs text-muted-foreground">{{ row.value }}</span>
-              </li>
-            </ul>
-          </section>
-
-          <section class="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div class="flex items-center justify-between gap-2 border-b px-4 py-3">
-              <h2 class="flex items-center gap-2 text-sm font-bold">
-                <span class="grid size-8 place-items-center rounded-lg bg-secondary text-primary">
-                  <TrendingUp class="size-4" />
-                </span>
-                Ranking
-              </h2>
-              <RouterLink to="/ranking" class="text-xs font-semibold text-primary hover:underline">
-                Ver ranking
-              </RouterLink>
-            </div>
-            <p v-if="ranking.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
-              Ainda sem jogadores.
-            </p>
-            <ul v-else class="flex-1 divide-y">
-              <li
-                v-for="row in ranking"
-                :key="row.label"
-                class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-              >
-                <span class="truncate tabular-nums" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
-                <span
-                  class="shrink-0 font-semibold tabular-nums"
-                  :class="row.bold ? 'text-primary' : 'text-muted-foreground'"
-                >
-                  {{ row.value }}
-                </span>
-              </li>
-            </ul>
-          </section>
+  <div class="mx-auto flex max-w-[1200px] flex-col gap-10 p-5 sm:p-10">
+    <section class="flex flex-wrap items-center gap-12">
+      <div class="flex flex-[1_1_380px] flex-col gap-5">
+        <h1 class="text-4xl font-extrabold leading-[1.05] sm:text-[52px]">
+          Damas portuguesas, ao vivo.
+        </h1>
+        <p class="max-w-[460px] text-lg text-muted-foreground">
+          Joga contra outros jogadores, treina com o bot ou assiste a partidas
+          ranked e torneios em direto.
+        </p>
+        <div class="flex flex-wrap gap-3">
+          <Button as-child size="lg" class="h-12 px-7 text-base">
+            <RouterLink to="/play">Jogo rápido</RouterLink>
+          </Button>
+          <Button as-child size="lg" variant="outline" class="h-12 border-foreground px-7 text-base">
+            <RouterLink to="/training">Treino</RouterLink>
+          </Button>
+          <Button as-child size="lg" variant="outline" class="h-12 border-foreground px-7 text-base">
+            <RouterLink to="/game">Ranked</RouterLink>
+          </Button>
         </div>
       </div>
-
-      <div class="mx-auto w-full max-w-[440px] lg:mx-0">
+      <div class="flex-[0_1_440px]">
         <Board status-box />
       </div>
+    </section>
+
+    <section class="grid gap-5 grid-cols-[repeat(auto-fit,minmax(300px,1fr))]">
+      <section class="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div class="flex items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 class="flex items-center gap-2 text-sm font-bold">
+            <span class="grid size-8 place-items-center rounded-lg bg-secondary text-primary">
+              <Radio class="size-4" />
+            </span>
+            Em direto
+          </h2>
+          <Button as-child size="xs" variant="outline" class="border-foreground/25 px-2.5">
+            <RouterLink to="/watch">Assistir</RouterLink>
+          </Button>
+        </div>
+        <p v-if="liveGames.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
+          Sem partidas a decorrer.
+        </p>
+        <ul v-else class="flex-1 divide-y">
+          <li
+            v-for="row in liveGames"
+            :key="row.label"
+            class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+          >
+            <span class="truncate" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
+            <span class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-secondary-foreground">
+              {{ row.value }}
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div class="flex items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 class="flex items-center gap-2 text-sm font-bold">
+            <span class="grid size-8 place-items-center rounded-lg bg-secondary text-primary">
+              <Trophy class="size-4" />
+            </span>
+            Torneios abertos
+          </h2>
+          <Button as-child size="xs" variant="outline" class="border-foreground/25 px-2.5">
+            <RouterLink to="/tournaments">Ver todos</RouterLink>
+          </Button>
+        </div>
+        <p v-if="tournaments.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
+          Sem torneios abertos.
+        </p>
+        <ul v-else class="flex-1 divide-y">
+          <li
+            v-for="row in tournaments"
+            :key="row.label"
+            class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+          >
+            <span class="truncate" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
+            <span class="shrink-0 text-xs text-muted-foreground">{{ row.value }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-sm">
+        <div class="flex items-center justify-between gap-2 border-b px-4 py-3">
+          <h2 class="flex items-center gap-2 text-sm font-bold">
+            <span class="grid size-8 place-items-center rounded-lg bg-secondary text-primary">
+              <TrendingUp class="size-4" />
+            </span>
+            Ranking
+          </h2>
+          <Button as-child size="xs" variant="outline" class="border-foreground/25 px-2.5">
+            <RouterLink to="/ranking">Ver ranking</RouterLink>
+          </Button>
+        </div>
+        <p v-if="ranking.length === 0" class="flex flex-1 items-center px-4 py-4 text-sm text-muted-foreground">
+          Ainda sem jogadores.
+        </p>
+        <ul v-else class="flex-1 divide-y">
+          <li
+            v-for="row in ranking"
+            :key="row.label"
+            class="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+            :class="[
+              row.rank === 1 ? 'bg-[#FBF4D8] dark:bg-amber-400/10' : '',
+              row.rank === 2 ? 'bg-[#F1F4F6] dark:bg-slate-300/10' : '',
+              row.rank === 3 ? 'bg-[#F8E9DB] dark:bg-orange-400/10' : '',
+            ]"
+          >
+            <span class="truncate tabular-nums" :class="{ 'font-bold': row.bold }">{{ row.label }}</span>
+            <span
+              class="shrink-0 font-semibold tabular-nums"
+              :class="row.bold ? 'text-primary' : 'text-muted-foreground'"
+            >
+              {{ row.value }}
+            </span>
+          </li>
+        </ul>
+      </section>
     </section>
   </div>
 </template>
