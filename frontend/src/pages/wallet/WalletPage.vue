@@ -22,12 +22,49 @@ const depositForm = reactive({ type: 'MBWAY', reference: '', value: 5 })
 const withdrawForm = reactive({ type: 'MBWAY', reference: '', value: 5 })
 
 const types = [
-  { id: 'MBWAY', label: 'MB WAY', limit: 5, placeholder: '9XXXXXXXX' },
-  { id: 'PAYPAL', label: 'PayPal', limit: 10, placeholder: 'email@exemplo.pt' },
-  { id: 'IBAN', label: 'IBAN', limit: 50, placeholder: 'PT50...' },
-  { id: 'MB', label: 'Multibanco', limit: 20, placeholder: '12345-123456789' },
-  { id: 'VISA', label: 'Visa', limit: 30, placeholder: '4XXXXXXXXXXXXXXX' },
+  {
+    id: 'MBWAY',
+    label: 'MB WAY',
+    limit: 5,
+    placeholder: '9XXXXXXXX',
+    pattern: '9[0-9]{8}',
+    hint: '9 dígitos, começando por 9 (ex.: 912345678).',
+  },
+  {
+    id: 'PAYPAL',
+    label: 'PayPal',
+    limit: 10,
+    placeholder: 'email@exemplo.pt',
+    pattern: '[^@\\s]+@[^@\\s]+\\.[^@\\s]+',
+    hint: 'Email da conta PayPal.',
+  },
+  {
+    id: 'IBAN',
+    label: 'IBAN',
+    limit: 50,
+    placeholder: 'PT50...',
+    pattern: '[A-Z]{2}[0-9]{23}',
+    hint: '2 letras + 23 dígitos, sem espaços.',
+  },
+  {
+    id: 'MB',
+    label: 'Multibanco',
+    limit: 20,
+    placeholder: '12345-123456789',
+    pattern: '[0-9]{5}-[0-9]{9}',
+    hint: 'Entidade com 5 dígitos e referência com 9 (ex.: 12345-123456789).',
+  },
+  {
+    id: 'VISA',
+    label: 'Visa',
+    limit: 30,
+    placeholder: '4XXXXXXXXXXXXXXX',
+    pattern: '4[0-9]{15}',
+    hint: '16 dígitos, começando por 4.',
+  },
 ]
+
+const typeMeta = (type) => types.find((item) => item.id === type) ?? types[0]
 
 const rate = computed(() => settings.value?.eur_to_coins_rate ?? 100)
 const feePercent = computed(() => settings.value?.payment_fee_percent ?? 0)
@@ -293,9 +330,14 @@ onMounted(load)
                 v-model="depositForm.reference"
                 type="text"
                 required
-                :placeholder="types.find((item) => item.id === depositForm.type)?.placeholder"
+                :pattern="typeMeta(depositForm.type).pattern"
+                :title="typeMeta(depositForm.type).hint"
+                :placeholder="typeMeta(depositForm.type).placeholder"
                 class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
               />
+              <span class="mt-1 block text-xs text-muted-foreground">
+                {{ typeMeta(depositForm.type).hint }}
+              </span>
             </label>
 
             <label class="block">
@@ -343,9 +385,14 @@ onMounted(load)
                 v-model="withdrawForm.reference"
                 type="text"
                 required
-                :placeholder="types.find((item) => item.id === withdrawForm.type)?.placeholder"
+                :pattern="typeMeta(withdrawForm.type).pattern"
+                :title="typeMeta(withdrawForm.type).hint"
+                :placeholder="typeMeta(withdrawForm.type).placeholder"
                 class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
               />
+              <span class="mt-1 block text-xs text-muted-foreground">
+                {{ typeMeta(withdrawForm.type).hint }}
+              </span>
             </label>
 
             <label class="block">

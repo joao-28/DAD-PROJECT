@@ -60,7 +60,7 @@ return [
     */
 
     'payments' => [
-        'base_url' => env('PAYMENT_GATEWAY_URL', 'https://dad-payments-api.vercel.app'),
+        'base_url' => env('PAYMENT_GATEWAY_URL') ?: 'https://dad-payments-api.vercel.app',
         'timeout' => (int) env('PAYMENT_GATEWAY_TIMEOUT', 10),
     ],
 

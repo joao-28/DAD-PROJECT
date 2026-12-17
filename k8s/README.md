@@ -94,12 +94,14 @@ Copy-Item k8s/01-secret.example k8s/01-secret.yaml
 `k8s/01-secret.yaml` is git-ignored and must never be committed. Use the same
 host as the ingress rule in `APP_URL`.
 
-`INTERNAL_API_TOKEN` is the shared secret between the API and the WebSocket
-service: the Node server sends it in the `X-Internal-Token` header when it
-reports a finished game to `POST /api/internal/games/{id}/finish`. Use any long
+The wallet uses the external payment gateway described in Annex A. The API
+defaults to `https://dad-payments-api.vercel.app` when `PAYMENT_GATEWAY_URL` is
+missing or empty; set it explicitly in the secret if a different gateway is
+needed. `INTERNAL_API_TOKEN` is the shared secret between the API and the
+WebSocket service: the Node server sends it in the `X-Internal-Token` header when
+it reports a finished game to `POST /api/internal/games/{id}/finish`. Use any long
 random string (for example `-join ((1..64) | % { '{0:x}' -f (Get-Random -Maximum 16) })`
-in PowerShell) and keep it identical on both deployments. The wallet is fully
-internal: there is no external payment gateway to configure.
+in PowerShell) and keep it identical on both deployments.
 
 Alternatively create it directly:
 
@@ -120,6 +122,7 @@ kubectl -n dad-group-36 create secret generic dad-secrets \
   --from-literal=CORS_ALLOWED_ORIGINS="http://web-dad-group-36-172.22.21.253.sslip.io" \
   --from-literal=CORS_ORIGIN="http://web-dad-group-36-172.22.21.253.sslip.io" \
   --from-literal=SANCTUM_EXPIRATION=10080 \
+  --from-literal=PAYMENT_GATEWAY_URL="https://dad-payments-api.vercel.app" \
   --from-literal=INTERNAL_API_TOKEN="<random-token>"
 ```
 
@@ -166,9 +169,9 @@ Tags currently running in `dad-group-36`:
 
 | Image | Tag |
 |---|---|
-| `api` | `v1.3.0` |
-| `ws` | `v1.3.0` |
-| `web` | `v1.3.0` |
+| `api` | `v1.4.0` |
+| `ws` | `v1.4.0` |
+| `web` | `v1.4.0` |
 
 `v1.0.1` only adds a middleware (`ForceJsonResponse`) that forces JSON
 negotiation on `/api/*`, so a request without an `Accept` header returns `401`

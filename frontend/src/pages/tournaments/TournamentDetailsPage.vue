@@ -211,6 +211,54 @@ const formatDuration = (minutes) => {
   return `${value} min`
 }
 
+const formatLabel = (value) => {
+  if (value.format === 'arena') {
+    const duration = Number(value.duration_minutes) || 0
+
+    return duration > 0 ? `Arena · ${formatDuration(duration)}` : 'Arena'
+  }
+
+  const labels = {
+    single_elimination: 'Eliminação direta',
+    round_robin: 'Todos contra todos',
+    groups_playoff: 'Grupos + playoff',
+  }
+
+  return labels[value.format] ?? value.format ?? 'Torneio'
+}
+
+const titleBoxClass = (value) => {
+  if (value.status === 'cancelled') {
+    return 'border-red-200 bg-gradient-to-br from-red-50 via-red-50/70 to-white'
+  }
+
+  if (value.format === 'arena') {
+    return 'border-[#E2C27C] bg-gradient-to-br from-[#FBF2DA] via-[#F7E7BD] to-[#EFD392]'
+  }
+
+  if (value.format === 'single_elimination') {
+    return 'border-[#A9C99A] bg-gradient-to-br from-[#EEF6E9] via-[#E1F0D8] to-[#CFE4C1]'
+  }
+
+  if (value.format === 'round_robin') {
+    return 'border-[#A8C8CF] bg-gradient-to-br from-[#EAF4F6] via-[#DCEDF0] to-[#C7E1E6]'
+  }
+
+  if (value.format === 'groups_playoff') {
+    return 'border-[#C4B6DD] bg-gradient-to-br from-[#F1EDF8] via-[#E7DFF4] to-[#D9CDEB]'
+  }
+
+  return 'border-border bg-gradient-to-br from-secondary via-card to-muted'
+}
+
+const titleAccentClass = (value) => {
+  if (value.format === 'arena') return 'text-[#7A5B00]'
+  if (value.format === 'round_robin') return 'text-[#2F6F78]'
+  if (value.format === 'groups_playoff') return 'text-[#5B3E8C]'
+
+  return 'text-primary'
+}
+
 const errorMessage = (exception, fallback) => {
   const errors = exception?.response?.data?.errors
   const first = errors ? Object.values(errors).flat()[0] : null
@@ -448,32 +496,53 @@ onUnmounted(() => {
     <p v-else-if="!tournament" class="mt-6 text-sm text-muted-foreground">A carregar…</p>
 
     <template v-else>
-      <div class="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <div class="min-w-0">
-          <h1 class="flex items-center gap-2 text-3xl font-extrabold">
-            <Trophy class="size-7 shrink-0 text-primary" />
-            <span class="break-words">{{ tournament.name }}</span>
-          </h1>
-          <p v-if="tournament.description" class="mt-2 max-w-2xl text-muted-foreground">
-            {{ tournament.description }}
-          </p>
-        </div>
+      <section
+        class="relative mt-4 overflow-hidden rounded-2xl border p-5 shadow-sm sm:p-6"
+        :class="titleBoxClass(tournament)"
+      >
+        <span
+          class="pointer-events-none absolute -right-12 -top-16 size-44 rounded-full bg-white/30"
+          aria-hidden="true"
+        />
+        <span
+          class="pointer-events-none absolute -bottom-20 right-24 size-36 rounded-full bg-white/20"
+          aria-hidden="true"
+        />
 
-        <div class="flex shrink-0 items-center gap-2">
-          <span
-            v-if="isArena"
-            class="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-primary"
-          >
-            Arena
-          </span>
-          <span
-            class="rounded-full px-3 py-1 text-xs font-semibold"
-            :class="statusClass(tournament.status)"
-          >
-            {{ statusLabel(tournament.status) }}
-          </span>
+        <div class="relative flex flex-wrap items-start justify-between gap-4">
+          <div class="flex min-w-0 items-start gap-3.5">
+            <span
+              class="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/70 bg-white/65 shadow-sm backdrop-blur-sm"
+            >
+              <Trophy class="size-6" :class="titleAccentClass(tournament)" />
+            </span>
+
+            <div class="min-w-0">
+              <span
+                class="inline-flex rounded-full border border-white/70 bg-white/60 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide"
+                :class="titleAccentClass(tournament)"
+              >
+                {{ formatLabel(tournament) }}
+              </span>
+              <h1 class="mt-1.5 break-words text-3xl font-extrabold">
+                {{ tournament.name }}
+              </h1>
+              <p v-if="tournament.description" class="mt-2 max-w-2xl text-sm text-foreground/75 sm:text-base">
+                {{ tournament.description }}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-2">
+            <span
+              class="rounded-full px-3 py-1 text-xs font-semibold shadow-sm ring-1 ring-black/5"
+              :class="statusClass(tournament.status)"
+            >
+              {{ statusLabel(tournament.status) }}
+            </span>
+          </div>
         </div>
-      </div>
+      </section>
 
       <section class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <article class="rounded-xl border bg-card p-4">

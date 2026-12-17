@@ -34,6 +34,25 @@ abstract class GatewayTransactionRequest extends FormRequest
     }
 
     /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'type.required' => 'Escolhe um método de pagamento.',
+            'type.in' => 'O método de pagamento escolhido não é suportado.',
+            'reference.required' => 'Introduz a referência do pagamento.',
+            'reference.string' => 'A referência tem de ser texto.',
+            'reference.regex' => 'A referência não tem o formato correto para o método escolhido.',
+            'reference.email' => 'Introduz um email válido para o PayPal.',
+            'value.required' => 'Introduz o valor do pagamento.',
+            'value.integer' => 'O valor tem de ser um número inteiro.',
+            'value.min' => 'O valor mínimo é 1 Ð.',
+            'value.max' => 'O valor máximo é 99 Ð.',
+        ];
+    }
+
+    /**
      * @return array<int, mixed>
      */
     private function referenceRules(): array
