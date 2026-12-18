@@ -186,7 +186,7 @@ class GameController extends Controller
 
         $user = $request->user() ?? Auth::guard('sanctum')->user();
 
-        return new GameResource($game->load([
+        return new GameResource($game->loadCount('moves')->load([
             'whitePlayer',
             'blackPlayer',
             'winner',

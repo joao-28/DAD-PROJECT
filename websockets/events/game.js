@@ -24,13 +24,12 @@ import {
     serializeLobby,
     tickAbandonment,
     tickClocks,
-    getGames,
 } from "../state/game.js"
 import {
     registerRemoteGame,
     persistFinishedGame,
 } from '../services/persistence.js'
-import { appendRemoteMove, createRemoteGame, finishRemoteGame, getRemoteGame } from "../services/api.js"
+import { appendRemoteMove, getRemoteGame } from "../services/api.js"
 import { config } from "../config.js"
 
 const room = (gameID) => `game-${gameID}`
@@ -113,18 +112,24 @@ const persistMove = async (game, user) => {
         return
     }
 
-    if (game.registration) {
-        await game.registration
-    }
+    try {
+        if (game.registration) {
+            await game.registration
+        }
 
-    await appendRemoteMove({
-        gameID: game.dbGameID,
-        playerID: user?.id,
-        number: move.number,
-        path: move.path,
-        captured: move.captured,
-        promoted: move.promoted,
-    })
+        await appendRemoteMove({
+            gameID: game.dbGameID,
+            playerID: user?.id,
+            number: move.number,
+            path: move.path,
+            captured: move.captured,
+            promoted: move.promoted,
+        })
+    } catch (error) {
+        console.error(
+            `[Persistence] Game ${game.id}: ${error.message}`,
+        )
+    }
 }
 
 const readGameID = (payload) => {    if (payload === null || payload === undefined) {

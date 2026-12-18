@@ -39,43 +39,60 @@ class RankedGameService
      * @param  array<string, mixed>  $attributes
      */
     public function create(array $attributes): Game
-    {
-        return DB::transaction(function () use ($attributes): Game {
-            $isRanked = (bool) ($attributes['is_rated'] ?? false)
-                && ($attributes['tournament_id'] ?? null) === null;
+{
+    return DB::transaction(function () use ($attributes): Game {
+        $isRanked = (bool) ($attributes['is_rated'] ?? false)
+            && ($attributes['tournament_id'] ?? null) === null;
 
-            if (! $isRanked) {
-                return Game::query()->create([
-                    ...$attributes,
-                    'is_rated' => (bool) ($attributes['is_rated'] ?? false),
-                    'entry_fee' => 0,
-                    'prize' => 0,
-                ]);
+        $quote = $isRanked
+            ? $this->quote()
+            : ['entry_fee' => 0, 'prize' => 0];
+
+        $attributes = [
+            ...$attributes,
+            'is_rated' => (bool) ($attributes['is_rated'] ?? false),
+            'is_public' => $isRanked
+                ? true
+                : (bool) ($attributes['is_public'] ?? true),
+            'entry_fee' => $quote['entry_fee'],
+            'prize' => $quote['prize'],
+        ];
+
+        $game = isset($attributes['external_id'])
+            ? Game::query()->firstOrCreate(
+                ['external_id' => $attributes['external_id']],
+                $attributes,
+            )
+            : Game::query()->create($attributes);
+
+        foreach ([
+            'white_player_id',
+            'black_player_id',
+            'tournament_id',
+            'time_control',
+            'is_rated',
+            'is_public',
+        ] as $field) {
+            abort_if(
+                $game->getAttribute($field) != ($attributes[$field] ?? null),
+                409,
+                'This reference belongs to a different game.',
+            );
+        }
+
+        if ($game->wasRecentlyCreated && $isRanked && $quote['entry_fee'] > 0) {
+            foreach ([$game->white_player_id, $game->black_player_id] as $playerId) {
+                $this->chargeEntryFee(
+                    User::query()->findOrFail($playerId),
+                    $game,
+                    $quote['entry_fee'],
+                );
             }
+        }
 
-            $quote = $this->quote();
-
-            $game = Game::query()->create([
-                ...$attributes,
-                'is_rated' => true,
-                'is_public' => true,
-                'entry_fee' => $quote['entry_fee'],
-                'prize' => $quote['prize'],
-            ]);
-
-            if ($quote['entry_fee'] > 0) {
-                foreach ([$game->white_player_id, $game->black_player_id] as $playerId) {
-                    $this->chargeEntryFee(
-                        User::query()->findOrFail($playerId),
-                        $game,
-                        $quote['entry_fee'],
-                    );
-                }
-            }
-
-            return $game;
-        });
-    }
+        return $game;
+    });
+}
 
     private function chargeEntryFee(User $player, Game $game, int $entryFee): void
     {

@@ -247,9 +247,10 @@ const activeTurn = computed(() =>
 // In local two-player games the board follows whoever is about to move, so the
 // active player is always shown at the bottom.
 const orientation = computed(() =>
-  isLocal.value ? activeTurn.value : props.playerColor,
+  isLocal.value && !props.readOnly
+    ? activeTurn.value
+    : props.playerColor,
 )
-
 const isPlayerTurn = computed(() => {
   if (animation.value) return false
   if (props.readOnly) return false

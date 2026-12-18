@@ -10,17 +10,22 @@ use App\Http\Resources\MoveResource;
 use App\Models\Game;
 use App\Services\GameMoveHistoryService;
 use App\Services\GameSettlementService;
+use App\Services\RankedGameService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
-use App\Services\RankedGameService;
 
 class InternalGameController extends Controller
 {
+    public function __construct(
+        private readonly RankedGameService $rankedGames,
+    ) {}
+
     public function store(StoreInternalGameRequest $request): JsonResponse
     {
         $data = $request->validated();
 
-        $attributes = [
+        $game = $this->rankedGames->create([
+            'external_id' => $data['external_id'] ?? null,
             'white_player_id' => $data['white_player_id'],
             'black_player_id' => $data['black_player_id'],
             'tournament_id' => null,
@@ -28,45 +33,21 @@ class InternalGameController extends Controller
             'status' => 'pending',
             'is_rated' => $data['is_rated'] ?? false,
             'is_public' => $data['is_public'] ?? true,
-            'entry_fee' => 0,
-            'prize' => 0,
-        ];
+        ]);
 
-        $game = isset($data['external_id'])
-            ? Game::query()->firstOrCreate(
-                ['external_id' => $data['external_id']],
-                $attributes,
-            )
-            : Game::query()->create($attributes);
-
-        foreach ([
-            'white_player_id',
-            'black_player_id',
-            'time_control',
-            'is_public',
-        ] as $field) {
-            abort_if(
-                $game->getAttribute($field) != $attributes[$field],
-                409,
-                'This reference belongs to a different game.',
-            );
-        }
-
-        return (
-            new GameResource(
-                $game->load(['whitePlayer', 'blackPlayer', 'winner']),
-            )
-        )
+        return (new GameResource(
+            $game->load(['whitePlayer', 'blackPlayer', 'winner']),
+        ))
             ->response()
             ->setStatusCode($game->wasRecentlyCreated ? 201 : 200);
     }
 
-    public function storeMove(StoreInternalMoveRequest $request, Game $game)
-    {
+    public function storeMove(
+        StoreInternalMoveRequest $request,
+        Game $game,
+    ): JsonResponse {
         $data = $request->validated();
 
-        // The Node engine may retry after a network hiccup; the unique
-        // (game_id, number) pair keeps the replay idempotent.
         $move = $game->moves()->updateOrCreate(
             ['number' => $data['number']],
             [
@@ -84,65 +65,72 @@ class InternalGameController extends Controller
             ->setStatusCode(201);
     }
 
-    public function finish(FinishGameRequest $request, Game $game, GameSettlementService $settlements)
-    {
+    public function finish(
+        FinishGameRequest $request,
+        Game $game,
+        GameSettlementService $settlements,
+        GameMoveHistoryService $history,
+    ): GameResource {
         $data = $request->validated();
 
-        $game = DB::transaction(
-            function () use ($game, $data, $settlements, $history): Game {
-                $locked = Game::query()
-                    ->lockForUpdate()
-                    ->findOrFail($game->getKey());
+        $game = DB::transaction(function () use (
+            $game,
+            $data,
+            $settlements,
+            $history,
+        ): Game {
+            $locked = Game::query()
+                ->lockForUpdate()
+                ->findOrFail($game->getKey());
 
-                abort_if(
-                    $locked->status === 'aborted',
-                    409,
-                    'This game was aborted.',
-                );
+            abort_if(
+                $locked->status === 'aborted',
+                409,
+                'This game was aborted.',
+            );
 
-                abort_if(
-                    $locked->status === 'finished'
-                        && $locked->result !== $data['result'],
-                    409,
-                    'This game already has a different result.',
-                );
+            abort_if(
+                $locked->status === 'finished'
+                    && $locked->result !== $data['result'],
+                409,
+                'This game already has a different result.',
+            );
 
-                if (array_key_exists('moves', $data)) {
-                    $history->store($locked, $data['moves']);
+            if (array_key_exists('moves', $data)) {
+                $history->store($locked, $data['moves']);
 
-                    if ($locked->history_saved_at === null) {
-                        $locked->update([
-                            'history_saved_at' => now(),
-                        ]);
-                    }
-                }
-
-                if (
-                    $locked->started_at === null
-                    && isset($data['started_at'])
-                ) {
+                if ($locked->history_saved_at === null) {
                     $locked->update([
-                        'started_at' => $data['started_at'],
+                        'history_saved_at' => now(),
                     ]);
                 }
+            }
 
-                $alreadyFinished = $locked->status === 'finished';
+            if (
+                $locked->started_at === null
+                && isset($data['started_at'])
+            ) {
+                $locked->update([
+                    'started_at' => $data['started_at'],
+                ]);
+            }
 
-                $locked = $settlements->finish(
-                    $locked,
-                    $data['result'],
-                    $data['reason'] ?? null,
-                );
+            $alreadyFinished = $locked->status === 'finished';
 
-                if (! $alreadyFinished && isset($data['finished_at'])) {
-                    $locked->update([
-                        'finished_at' => $data['finished_at'],
-                    ]);
-                }
+            $locked = $settlements->finish(
+                $locked,
+                $data['result'],
+                $data['reason'] ?? null,
+            );
 
-                return $locked;
-            },
-        );
+            if (! $alreadyFinished && isset($data['finished_at'])) {
+                $locked->update([
+                    'finished_at' => $data['finished_at'],
+                ]);
+            }
+
+            return $locked;
+        });
 
         return new GameResource(
             $game->loadCount('moves')->load([
@@ -155,8 +143,12 @@ class InternalGameController extends Controller
         );
     }
 
-    public function show(Game $game)
+    public function show(Game $game): GameResource
     {
-        return new GameResource($game->load(['whitePlayer', 'blackPlayer', 'tournament']));
+        return new GameResource($game->load([
+            'whitePlayer',
+            'blackPlayer',
+            'tournament',
+        ]));
     }
 }

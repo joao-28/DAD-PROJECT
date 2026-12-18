@@ -53,19 +53,19 @@ const request = async (path, options = {}) => {
     const response = await fetch(
         `${config.apiUrl.replace(/\/+$/, '')}${path}`,
         {
-            method: 'POST',
+            ...options,
             signal: AbortSignal.timeout(5000),
             headers: {
                 Accept: 'application/json',
                 'Content-Type': 'application/json',
                 'X-Internal-Token': config.internalToken,
+                ...(options.headers || {}),
             },
-            body: JSON.stringify(body),
         },
     )
 
     if (!response.ok) {
-        const body = await response.text().catch(() => "")
+        const body = await response.text().catch(() => '')
         const error = new Error(
             `[API] ${response.status} ${response.statusText} ${body}`.trim(),
         )
@@ -96,23 +96,34 @@ export const createRemoteGame = async ({
     }
 
     try {
-        const payload = await request("/internal/games", {
-            method: "POST",
+        const payload = await request('/internal/games', {
+            method: 'POST',
             body: JSON.stringify({
+                external_id: externalID,
                 white_player_id: Number(whitePlayerID),
                 black_player_id: Number(blackPlayerID),
                 time_control: timeControl,
                 is_rated: Boolean(isRated),
+                is_public: isPublic,
             }),
         })
 
-        return payload?.data?.id ?? null
+        const id = payload?.data?.id
+
+        if (!isRegisteredID(id)) {
+            throw new Error('The API returned an invalid game ID.')
+        }
+
+        return Number(id)
     } catch (error) {
         console.error(error.message)
-        throw classifyRemoteGameError(error)
-    }
 
-    return Number(id)
+        if (isRated) {
+            throw classifyRemoteGameError(error)
+        }
+
+        throw error
+    }
 }
 
 export const finishRemoteGame = async ({
@@ -132,11 +143,14 @@ export const finishRemoteGame = async ({
     }
 
     return request(`/internal/games/${gameID}/finish`, {
-        result,
-        reason: reason || null,
-        started_at: startedAt || null,
-        finished_at: finishedAt || null,
-        moves,
+        method: 'POST',
+        body: JSON.stringify({
+            result,
+            reason: reason || null,
+            started_at: startedAt || null,
+            finished_at: finishedAt || null,
+            moves,
+        }),
     })
 }
 /**
@@ -181,9 +195,7 @@ const squareName = ({ row, col }) => {
     return `${String.fromCharCode(97 + col)}${8 - row}`
 }
 
-const isRegisteredID = (value) => {
-    return /^\d+$/.test(String(value ?? ""))
-}
+
 
 export const getRemoteGame = async (gameID) => {
     try {

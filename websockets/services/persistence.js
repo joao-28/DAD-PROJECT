@@ -26,6 +26,7 @@ export const registerRemoteGame = async (game) => {
         whitePlayerID: game.white.id,
         blackPlayerID: game.black.id,
         timeControl: game.timeControl,
+        isRated: Boolean(game.rated),
         isPublic: game.isPublic,
         externalID: game.persistenceKey,
     })

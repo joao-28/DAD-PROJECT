@@ -1,206 +1,90 @@
 <script setup>
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import axios from 'axios'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 import { formatMove } from '@/lib/moveHistory'
-import { applyMove, generateBoard, getLegalMoves } from '@/lib/gamelogic'
+import { buildReplay } from '@/lib/replay'
+import { fetchSavedGame, getReplayMoves } from '@/lib/matchHistory'
+import { useAuthStore } from '@/stores/auth'
 import { timeControlLabel } from '@/stores/game'
 
-const apiBaseURL = inject('apiBaseURL')
+
+const apiBaseURL = inject('apiBaseURL', '/api')
 const route = useRoute()
+const authStore = useAuthStore()
 
 const game = ref(null)
 const loading = ref(true)
 const error = ref(null)
 const step = ref(0)
+const replay = ref(null)
+let requestVersion = 0
+let controller = null
+
+const playerColor = computed(() =>
+  String(game.value?.black_player?.id) === String(authStore.currentUser?.id)
+    ? 'black'
+    : 'white',
+)
 
 const load = async () => {
-  loading.value = true
+  const version = ++requestVersion
+  controller?.abort()
+  game.value = null
+  replay.value = null
+  step.value = 0
   error.value = null
+  loading.value = false
+
+  if (!authStore.isLoggedIn) {
+    error.value = 'Inicia sessão para rever esta partida.'
+    return
+  }
+
+  const request = new AbortController()
+  controller = request
+  loading.value = true
 
   try {
-    const response = await axios.get(`${apiBaseURL}/games/${route.params.id}`)
-    game.value = response.data.data ?? response.data
-    step.value = 0
-  } catch {
-    error.value = 'Não foi possível carregar esta partida.'
+    const saved = await fetchSavedGame(apiBaseURL, route.params.id, request.signal)
+    if (version !== requestVersion) return
+
+    const reconstructed = buildReplay(getReplayMoves(saved))
+    game.value = saved
+    replay.value = reconstructed
+  } catch (failure) {
+    if (version !== requestVersion || request.signal.aborted) return
+
+    const status = failure.response?.status
+
+    error.value =
+      status === 401
+        ? 'Inicia sessão para rever esta partida.'
+        : status === 403
+          ? 'Não tens acesso a esta partida.'
+          : status === 404
+            ? 'Partida não encontrada.'
+            : failure.isAxiosError || failure.response
+              ? 'Não foi possível carregar esta partida.'
+              : failure.message || 'Não foi possível carregar esta partida.'
   } finally {
-    loading.value = false
+    if (version === requestVersion) loading.value = false
   }
-}
-
-const colorOf = (move, index) => {
-  if (move?.player?.id && game.value?.white_player?.id) {
-    return String(move.player.id) === String(game.value.white_player.id) ? 'white' : 'black'
-  }
-
-  return index % 2 === 0 ? 'white' : 'black'
-}
-
-const parseSquare = (value) => {
-  const match = /^([a-h])([1-8])$/i.exec(String(value ?? ''))
-
-  if (!match) return null
-
-  return {
-    row: 8 - Number(match[2]),
-    col: match[1].toLowerCase().charCodeAt(0) - 97,
-  }
-}
-
-const normalizeSquare = (square) => {
-  if (!square || typeof square !== 'object') return null
-
-  if (typeof square.row !== 'number' || typeof square.col !== 'number') {
-    return null
-  }
-
-  return { row: square.row, col: square.col }
-}
-
-// Older games stored only the algebraic from/to squares. Rebuild the full
-// legal path so the existing `applyMove` can replay them too.
-const resolveMovePath = (board, color, move) => {
-  const stored = Array.isArray(move?.path)
-    ? move.path.map(normalizeSquare)
-    : null
-
-  if (stored && stored.length >= 2 && stored.every(Boolean)) {
-    return stored
-  }
-
-  const from = normalizeSquare(move?.from) ?? parseSquare(move?.from)
-  const to = normalizeSquare(move?.to) ?? parseSquare(move?.to)
-
-  if (!from || !to) return null
-
-  const legal = getLegalMoves(board, color).find(
-    (candidate) =>
-      candidate.from.row === from.row &&
-      candidate.from.col === from.col &&
-      candidate.to.row === to.row &&
-      candidate.to.col === to.col,
-  )
-
-  return legal?.path ?? [from, to]
-}
-
-// Replay must never stop because old/seeded games were recorded with less
-// strict rules. Apply the recorded squares directly and infer a jumped piece
-// from the diagonal when the server did not store the captured squares.
-const applyReplayMove = (board, color, path, captured = []) => {
-  if (!Array.isArray(path) || path.length < 2) return null
-
-  const next = board.map((row) => [...row])
-  const piece = next[path[0].row]?.[path[0].col]
-
-  if (!piece) return null
-
-  let from = path[0]
-
-  for (let index = 1; index < path.length; index += 1) {
-    const to = path[index]
-    const explicit = Array.isArray(captured) ? captured[index - 1] : null
-
-    if (explicit) {
-      next[explicit.row][explicit.col] = null
-    } else if (
-      Math.abs(to.row - from.row) === Math.abs(to.col - from.col) &&
-      Math.abs(to.row - from.row) >= 2
-    ) {
-      const rowStep = Math.sign(to.row - from.row)
-      const colStep = Math.sign(to.col - from.col)
-      let row = from.row + rowStep
-      let col = from.col + colStep
-
-      while (row !== to.row && col !== to.col) {
-        const target = next[row]?.[col]
-
-        if (target && target.color !== piece.color) {
-          next[row][col] = null
-          break
-        }
-
-        row += rowStep
-        col += colStep
-      }
-    }
-
-    next[from.row][from.col] = null
-    next[to.row][to.col] = piece
-    from = to
-  }
-
-  const final = path.at(-1)
-  const promotionRow = piece.color === 'white' ? 0 : 7
-
-  if (final.row === promotionRow) {
-    next[final.row][final.col] = { ...next[final.row][final.col], king: true }
-  }
-
-  return next
 }
 
 const frames = computed(() => {
-  if (!game.value) return []
+  if (!replay.value) return []
 
-  const initialBoard = generateBoard()
-  const list = [{ board: initialBoard, move: null, color: null, history: [] }]
-  let board = initialBoard
-  const history = []
-
-  for (const [index, move] of (game.value.moves ?? []).entries()) {
-    const color = colorOf(move, index)
-    const path = resolveMovePath(board, color, move)
-
-    if (!path) break
-
-    const normalizedPath = path.map((square) => ({ ...square }))
-    const captured = Array.isArray(move.captured)
-      ? move.captured.map(normalizeSquare).filter(Boolean)
-      : []
-    const next =
-      applyMove(board, color, normalizedPath) ??
-      applyReplayMove(board, color, normalizedPath, captured)
-
-    if (!next) break
-
-    const from = normalizedPath[0]
-    const to = normalizedPath.at(-1)
-    const movingPiece = board[from.row]?.[from.col]
-    const landedPiece = next[to.row]?.[to.col]
-    const promoted = Boolean(
-      movingPiece && landedPiece && !movingPiece.king && landedPiece.king,
-    )
-
-    const record = {
-      id: move.id ?? index + 1,
-      number: index + 1,
-      color,
-      from: { ...from },
-      to: { ...to },
-      path: normalizedPath,
-      captured,
-      promoted,
-      is_promotion: promoted,
-    }
-
-    history.push(record)
-    board = next
-    list.push({
-      board,
-      move: record,
-      color,
-      history: [...history],
-    })
-  }
-
-  return list
+  return replay.value.positions.map((board, index) => ({
+    board,
+    move: replay.value.history[index - 1] ?? null,
+    color: replay.value.history[index - 1]?.color ?? null,
+    history: replay.value.history.slice(0, index),
+  }))
 })
 
 const current = computed(() => frames.value[step.value] ?? frames.value[0] ?? null)
@@ -232,7 +116,7 @@ const replayState = computed(() => {
     resultReason: game.value.result_reason ?? null,
     history: frame.history,
     moves: step.value,
-    lastMove: null,
+    lastMove: frame.move,
   }
 })
 
@@ -332,7 +216,20 @@ const infoRows = computed(() => {
   return rows
 })
 
-onMounted(load)
+watch(
+  [
+    () => route.params.id,
+    () => authStore.currentUser?.id,
+    () => authStore.isLoggedIn,
+  ],
+  load,
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  requestVersion++
+  controller?.abort()
+})
 </script>
 
 <template>
@@ -370,10 +267,10 @@ onMounted(load)
     >
       <template #board>
         <PlayerBar
-          :name="blackName"
-          :rating="blackRating"
-          :color="'black'"
-          :photo="game.black_player?.photo_url ?? null"
+          :name="playerColor === 'white' ? blackName : whiteName"
+          :rating="playerColor === 'white' ? blackRating : whiteRating"
+          :color="playerColor === 'white' ? 'black' : 'white'"
+          :photo=" (playerColor === 'white'? game.black_player?.photo_url: game.white_player?.photo_url) ?? null"
         />
 
         <div class="mx-auto mb-1 mt-2 flex max-w-[560px] justify-center">
@@ -387,7 +284,7 @@ onMounted(load)
         </div>
 
         <Board
-          player-color="white"
+          :player-color="playerColor"
           :network-state="replayState"
           read-only
           :show-status="false"
@@ -395,10 +292,10 @@ onMounted(load)
         />
 
         <PlayerBar
-          :name="whiteName"
-          :rating="whiteRating"
-          :color="'white'"
-          :photo="game.white_player?.photo_url ?? null"
+          :name="playerColor === 'white' ? whiteName : blackName"
+          :rating="playerColor === 'white' ? whiteRating : blackRating"
+          :color="playerColor"
+          :photo="(playerColor === 'white' ? game.white_player?.photo_url : game.black_player?.photo_url) ?? null"
         />
 
         <div class="mt-4 flex flex-wrap items-center justify-center gap-2">
