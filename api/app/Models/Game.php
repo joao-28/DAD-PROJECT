@@ -26,6 +26,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'prize',
     'started_at',
     'finished_at',
+    'external_id',
+    'history_saved_at',
 ])]
 class Game extends Model
 {
@@ -45,6 +47,7 @@ class Game extends Model
             'prize' => 'integer',
             'started_at' => 'datetime',
             'finished_at' => 'datetime',
+            'history_saved_at' => 'datetime',
         ];
     }
 

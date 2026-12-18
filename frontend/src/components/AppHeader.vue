@@ -17,6 +17,7 @@ const links = [
   { label: 'Assistir', to: '/watch' },
   { label: 'Ranking', to: '/ranking' },
   { label: 'Carteira', to: '/wallet' },
+  { label: 'Histórico', to: '/history' },
 ]
 
 const playLinks = [

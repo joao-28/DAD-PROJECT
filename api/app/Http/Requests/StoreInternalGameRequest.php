@@ -35,6 +35,7 @@ class StoreInternalGameRequest extends FormRequest
                 Rule::in(['none', 'blitz', 'rapid', 'classical']),
             ],
             'is_public' => ['sometimes', 'boolean'],
+            'external_id' => ['sometimes', 'required', 'uuid'],
         ];
     }
 }

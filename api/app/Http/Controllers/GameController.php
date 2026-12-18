@@ -23,9 +23,11 @@ class GameController extends Controller
 
     public function index(Request $request)
     {
+        
         $user = $request->user();
         $query = Game::query()
             ->with(['whitePlayer', 'blackPlayer', 'winner'])
+            ->withCount('moves')
             ->latest('id');
 
         if ($request->boolean('mine')) {
@@ -93,13 +95,15 @@ class GameController extends Controller
     {
         Gate::authorize('view', $game);
 
-        return new GameResource($game->load([
-            'whitePlayer',
-            'blackPlayer',
-            'winner',
-            'tournament',
-            'moves.player',
-        ]));
+        return new GameResource(
+            $game->loadCount('moves')->load([
+                'whitePlayer',
+                'blackPlayer',
+                'winner',
+                'tournament',
+                'moves.player',
+            ]),
+        );
     }
 
     public function moves(Game $game)

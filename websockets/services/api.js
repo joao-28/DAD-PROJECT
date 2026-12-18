@@ -1,58 +1,65 @@
-import { config } from "../config.js"
+import { config } from '../config.js'
 
-const request = async (path, options = {}) => {
+const request = async (path, body) => {
     if (!config.apiUrl || !config.internalToken) {
-        return null
+        throw new Error('API_URL or INTERNAL_API_TOKEN is not configured.')
     }
 
-    const response = await fetch(`${config.apiUrl}${path}`, {
-        ...options,
-        signal: AbortSignal.timeout(5000),
-        headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-            "X-Internal-Token": config.internalToken,
-            ...(options.headers || {}),
+    const response = await fetch(
+        `${config.apiUrl.replace(/\/+$/, '')}${path}`,
+        {
+            method: 'POST',
+            signal: AbortSignal.timeout(5000),
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Internal-Token': config.internalToken,
+            },
+            body: JSON.stringify(body),
         },
-    })
+    )
 
     if (!response.ok) {
-        const body = await response.text().catch(() => "")
-        throw new Error(`[API] ${response.status} ${response.statusText} ${body}`.trim())
+        throw new Error(
+            `The API rejected ${path}: HTTP ${response.status}.`,
+        )
     }
 
-    return response.json().catch(() => null)
+    return response.json()
 }
 
-/**
- * Registers a casual game in Laravel so the result can be persisted and the
- * players can find it in their match history. Guests have no user row, so the
- * call is skipped for them.
- */
+export const isRegisteredID = (value) =>
+    /^[1-9]\d*$/.test(String(value ?? ''))
+
 export const createRemoteGame = async ({
     whitePlayerID,
     blackPlayerID,
     timeControl,
+    isPublic = true,
+    externalID,
 }) => {
-    if (!isRegisteredID(whitePlayerID) || !isRegisteredID(blackPlayerID)) {
+    if (
+        !isRegisteredID(whitePlayerID) ||
+        !isRegisteredID(blackPlayerID)
+    ) {
         return null
     }
 
-    try {
-        const payload = await request("/internal/games", {
-            method: "POST",
-            body: JSON.stringify({
-                white_player_id: Number(whitePlayerID),
-                black_player_id: Number(blackPlayerID),
-                time_control: timeControl,
-            }),
-        })
+    const payload = await request('/internal/games', {
+        external_id: externalID,
+        white_player_id: Number(whitePlayerID),
+        black_player_id: Number(blackPlayerID),
+        time_control: timeControl,
+        is_public: isPublic,
+    })
 
-        return payload?.data?.id ?? null
-    } catch (error) {
-        console.error(error.message)
-        return null
+    const id = payload?.data?.id
+
+    if (!isRegisteredID(id)) {
+        throw new Error('The API returned an invalid game ID.')
     }
+
+    return Number(id)
 }
 
 export const finishRemoteGame = async ({
@@ -60,25 +67,22 @@ export const finishRemoteGame = async ({
     result,
     reason,
     startedAt,
+    finishedAt,
+    moves,
 }) => {
-    if (gameID === null || gameID === undefined) {
-        return
+    if (!isRegisteredID(gameID)) {
+        throw new Error('The database game ID is missing.')
     }
 
-    try {
-        await request(`/internal/games/${gameID}/finish`, {
-            method: "POST",
-            body: JSON.stringify({
-                result,
-                reason: reason || null,
-                started_at: startedAt || null,
-            }),
-        })
-    } catch (error) {
-        console.error(error.message)
+    if (!Array.isArray(moves)) {
+        throw new Error('The complete move history is missing.')
     }
-}
 
-const isRegisteredID = (value) => {
-    return /^\d+$/.test(String(value ?? ""))
+    return request(`/internal/games/${gameID}/finish`, {
+        result,
+        reason: reason || null,
+        started_at: startedAt || null,
+        finished_at: finishedAt || null,
+        moves,
+    })
 }

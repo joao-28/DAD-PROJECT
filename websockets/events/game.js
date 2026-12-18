@@ -13,8 +13,12 @@ import {
     serializeGame,
     serializeLobby,
     tickClocks,
+    getGames,
 } from "../state/game.js"
-import { createRemoteGame, finishRemoteGame } from "../services/api.js"
+import {
+    registerRemoteGame,
+    persistFinishedGame,
+} from '../services/persistence.js'
 
 const room = (gameID) => `game-${gameID}`
 
@@ -35,49 +39,25 @@ const fail = (socket, ack, code, message) => {
 }
 
 const settle = async (io, game) => {
-    if (game.status !== "finished" || game.settled) {
+    if (game.status !== 'finished') {
         return
     }
 
-    game.settled = true
-
-    io.to(room(game.id)).emit("game-over", serializeGame(game))
-
-    // The database row may still be in flight; wait for it so the result is
-    // never lost.
-    if (game.registration) {
-        await game.registration
+    if (!game.resultAnnounced) {
+        game.resultAnnounced = true
+        io.to(room(game.id)).emit('game-over', serializeGame(game))
     }
 
-    await finishRemoteGame({
-        gameID: game.dbGameID,
-        result: game.result,
-        reason: game.resultReason,
-        startedAt: game.startedAt,
-    })
+    if (await persistFinishedGame(game)) {
+        emitGame(io, game)
+    }
 }
 
 /**
  * Creates the database row in the background. Only games between two
  * registered players are persisted; guest games stay in memory.
  */
-const registerRemoteGame = (game) => {
-    if (game.registration) {
-        return game.registration
-    }
 
-    game.registration = createRemoteGame({
-        whitePlayerID: game.white?.id,
-        blackPlayerID: game.black?.id,
-        timeControl: game.timeControl,
-    }).then((gameID) => {
-        game.dbGameID = gameID
-
-        return gameID
-    })
-
-    return game.registration
-}
 
 const readGameID = (payload) => {
     if (payload === null || payload === undefined) {
@@ -157,7 +137,11 @@ export const handleGameEvents = (io, socket) => {
 
         if (result.joined) {
             console.log(`[Game] ${user.name} joined casual game ${game.id}`)
-            registerRemoteGame(game)
+            registerRemoteGame(game).catch((error) => {
+            console.error(
+            `[Persistence] Game ${game.id}: ${error.message}`,
+            )
+        })
             emitLobby(io)
         }
 
@@ -350,13 +334,21 @@ export const handleClockTick = (io) => {
 
     for (const game of finished) {
         console.log(
-            `[Game] Casual game ${game.id} timed out: ${game.result} (${game.resultReason})`,
+            `[Game] Casual game ${game.id} timed out: ` +
+            `${game.result} (${game.resultReason})`,
         )
+
         emitGame(io, game)
         settle(io, game)
     }
 
     if (finished.length > 0) {
         emitLobby(io)
+    }
+
+    for (const game of getGames()) {
+        if (game.status === 'finished' && !game.settled) {
+            settle(io, game)
+        }
     }
 }

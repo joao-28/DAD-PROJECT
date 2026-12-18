@@ -32,11 +32,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::patch('users/me', [ProfileController::class, 'update']);
     Route::post('logout', [AuthController::class, 'logout']);
 
+    Route::get('games/{game}/history', [GameController::class, 'show'],);
     Route::get('games', [GameController::class, 'index']);
     Route::post('games', [GameController::class, 'store']);
     Route::get('games/{game}/moves', [GameController::class, 'moves']);
     Route::post('games/{game}/moves', [GameController::class, 'storeMove']);
     Route::post('games/{game}/actions', [GameController::class, 'action']);
+    
 
     Route::get('wallet', [WalletController::class, 'show']);
     Route::get('wallet/transactions', [WalletController::class, 'transactions']);

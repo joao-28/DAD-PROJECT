@@ -10,6 +10,8 @@ import LobbyPage from '@/pages/game/LobbyPage.vue'
 import CasualGamePage from '@/pages/game/CasualGamePage.vue'
 import RankingPage from '@/pages/ranking/RankingPage.vue'
 import AssistPage from '@/pages/assist/AssistPage.vue'
+import GameHistoryPage from '@/pages/history/GameHistoryPage.vue'
+import GameHistoryReplayPage from '@/pages/history/GameHistoryReplayPage.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -77,6 +79,16 @@ const router = createRouter({
       path: '/play',
       name: 'play',
       component: LobbyPage,
+    },
+    {
+      path: '/history',
+      name: 'match-history',
+      component: GameHistoryPage,
+    },
+    {
+      path: '/history/:id',
+      name: 'match-history-replay',
+      component: GameHistoryReplayPage,
     },
   ],
 })
