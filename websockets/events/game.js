@@ -24,7 +24,12 @@ import {
     serializeLobby,
     tickAbandonment,
     tickClocks,
+    getGames,
 } from "../state/game.js"
+import {
+    registerRemoteGame,
+    persistFinishedGame,
+} from '../services/persistence.js'
 import { appendRemoteMove, createRemoteGame, finishRemoteGame, getRemoteGame } from "../services/api.js"
 import { config } from "../config.js"
 
@@ -65,50 +70,25 @@ const fail = (socket, ack, code, message) => {
 }
 
 const settle = async (io, game) => {
-    if (game.status !== "finished" || game.settled) {
+    if (game.status !== 'finished') {
         return
     }
 
-    game.settled = true
-
-    io.to(room(game.id)).emit("game-over", serializeGame(game))
-
-    // The database row may still be in flight; wait for it so the result is
-    // never lost.
-    if (game.registration) {
-        await game.registration
+    if (!game.resultAnnounced) {
+        game.resultAnnounced = true
+        io.to(room(game.id)).emit('game-over', serializeGame(game))
     }
 
-    await finishRemoteGame({
-        gameID: game.dbGameID,
-        result: game.result,
-        reason: game.resultReason,
-        startedAt: game.startedAt,
-    })
+    if (await persistFinishedGame(game)) {
+        emitGame(io, game)
+    }
 }
 
 /**
  * Creates the database row in the background. Only games between two
  * registered players are persisted; guest games stay in memory.
  */
-const registerRemoteGame = (game) => {
-    if (game.registration) {
-        return game.registration
-    }
 
-    game.registration = createRemoteGame({
-        whitePlayerID: game.white?.id,
-        blackPlayerID: game.black?.id,
-        timeControl: game.timeControl,
-        isRated: game.rated,
-    }).then((gameID) => {
-        game.dbGameID = gameID
-
-        return gameID
-    })
-
-    return game.registration
-}
 
 /**
  * Casual games persist in the background; a persistence error must not block
@@ -837,6 +817,7 @@ export const handleClockTick = (io) => {
         console.log(
             `[Game] ${game.mode} game ${game.id} timed out: ${game.result} (${game.resultReason})`,
         )
+
         emitGame(io, game)
         settle(io, game)
     }
@@ -852,5 +833,11 @@ export const handleClockTick = (io) => {
 
     if (finished.length > 0 || abandoned.length > 0) {
         emitLobby(io)
+    }
+
+    for (const game of getGames()) {
+        if (game.status === 'finished' && !game.settled) {
+            settle(io, game)
+        }
     }
 }

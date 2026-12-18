@@ -40,6 +40,7 @@ Route::middleware(['auth:sanctum', 'not.banned'])->group(function () {
     Route::patch('users/me', [ProfileController::class, 'update']);
     Route::post('logout', [AuthController::class, 'logout']);
 
+    Route::get('games/{game}/history', [GameController::class, 'show'],);
     Route::prefix('files')->group(function () {
         Route::post('userphoto', [FileController::class, 'uploadUserPhoto']);
         Route::post('cardfaces', [FileController::class, 'uploadCardFaces']);
@@ -56,6 +57,7 @@ Route::middleware(['auth:sanctum', 'not.banned'])->group(function () {
     Route::get('games/{game}/moves', [GameController::class, 'moves']);
     Route::post('games/{game}/moves', [GameController::class, 'storeMove']);
     Route::post('games/{game}/actions', [GameController::class, 'action']);
+    
 
     Route::get('wallet', [WalletController::class, 'show']);
     Route::get('wallet/transactions', [WalletController::class, 'transactions']);

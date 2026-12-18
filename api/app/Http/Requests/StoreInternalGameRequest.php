@@ -37,6 +37,7 @@ class StoreInternalGameRequest extends FormRequest
             ],
             'is_rated' => ['sometimes', 'boolean'],
             'is_public' => ['sometimes', 'boolean'],
+            'external_id' => ['sometimes', 'required', 'uuid'],
         ];
     }
 }
