@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 class GameMoveHistoryService
 {
     /**
-     * @param array<int, array<string, mixed>> $history
+     * @param  array<int, array<string, mixed>>  $history
      */
     public function store(Game $game, array $history): void
     {
@@ -69,7 +69,7 @@ class GameMoveHistoryService
     }
 
     /**
-     * @param array{row: int|string, col: int|string} $square
+     * @param  array{row: int|string, col: int|string}  $square
      * @return array{row: int, col: int}
      */
     private function normalizeSquare(array $square): array
@@ -81,11 +81,11 @@ class GameMoveHistoryService
     }
 
     /**
-     * @param array{row: int|string, col: int|string} $square
+     * @param  array{row: int|string, col: int|string}  $square
      */
     private function squareName(array $square): string
     {
         return chr(ord('a') + (int) $square['col'])
-            . (8 - (int) $square['row']);
+            .(8 - (int) $square['row']);
     }
 }
