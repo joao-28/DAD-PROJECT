@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140" width="120" height="140">
+  <!-- Flagpole -->
+  <rect x="14" y="10" width="5" height="122" rx="2.5" fill="#4b5563" />
+  <circle cx="16.5" cy="9" r="4" fill="#6b7280" />
+
+  <!-- Waving red flag -->
+  <path d="M19 18
+           C38 10, 56 26, 76 18
+           C92 12, 102 18, 108 20
+           L108 68
+           C102 66, 92 60, 76 66
+           C56 74, 38 58, 19 66 Z"
+        fill="#dc2626" />
+
+  <!-- Subtle wave highlight -->
+  <path d="M19 34
+           C38 26, 56 42, 76 34
+           C92 28, 102 34, 108 36
+           L108 48
+           C102 46, 92 40, 76 46
+           C56 54, 38 38, 19 46 Z"
+        fill="#ef4444" opacity="0.45" />
+</svg>

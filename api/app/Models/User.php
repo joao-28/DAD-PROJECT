@@ -17,6 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
     'name',
     'email',
     'password',
+    'photo_url',
     'role',
     'rating',
     'rating_deviation',
@@ -27,6 +28,8 @@ use Laravel\Sanctum\HasApiTokens;
     'rating_blitz_deviation',
     'rating_rapid_deviation',
     'rating_classical_deviation',
+    'banned_at',
+    'ban_reason',
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
@@ -60,7 +63,13 @@ class User extends Authenticatable
             'rating_blitz_deviation' => 'integer',
             'rating_rapid_deviation' => 'integer',
             'rating_classical_deviation' => 'integer',
+            'banned_at' => 'datetime',
         ];
+    }
+
+    public function isBanned(): bool
+    {
+        return $this->banned_at !== null;
     }
 
     public static function normalizeRatingFormat(string $format): string
@@ -85,6 +94,21 @@ class User extends Authenticatable
     public function wallet(): HasOne
     {
         return $this->hasOne(Wallet::class);
+    }
+
+    public function boardThemes(): HasMany
+    {
+        return $this->hasMany(BoardTheme::class);
+    }
+
+    public function shopPurchases(): HasMany
+    {
+        return $this->hasMany(ShopPurchase::class);
+    }
+
+    public function bugReports(): HasMany
+    {
+        return $this->hasMany(BugReport::class);
     }
 
     public function gamesAsWhite(): HasMany

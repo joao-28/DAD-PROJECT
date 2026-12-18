@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="gema-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#E0F7FA" />
+      <stop offset="50%" stop-color="#4DD0E1" />
+      <stop offset="100%" stop-color="#00838F" />
+    </linearGradient>
+  </defs>
+  <polygon points="18,14 46,14 56,26 32,54 8,26" fill="url(#gema-grad)" stroke="#005662" stroke-width="2.2" stroke-linejoin="round" />
+  <polyline points="8,26 56,26" fill="none" stroke="#FFFFFF" stroke-width="1.5" opacity="0.8" />
+  <polyline points="18,14 24,26 32,54 40,26 46,14" fill="none" stroke="#FFFFFF" stroke-width="1.2" opacity="0.65" />
+</svg>

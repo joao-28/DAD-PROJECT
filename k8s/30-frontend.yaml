@@ -15,13 +15,25 @@ spec:
       labels:
         app: dad-frontend
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
       containers:
         - name: frontend
           # Internal ESTG registry (HTTP, no auth in the tutorials).
-          image: registry-172.22.21.115.sslip.io/dad-group-36/web:v1.1.0
+          image: registry-172.22.21.115.sslip.io/dad-group-36/web:v1.4.0
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
           ports:
-            - containerPort: 80
+            - containerPort: 8080
               name: http
           readinessProbe:
             httpGet:

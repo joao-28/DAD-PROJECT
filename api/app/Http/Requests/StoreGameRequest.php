@@ -33,7 +33,6 @@ class StoreGameRequest extends FormRequest
             'preferred_color' => ['sometimes', Rule::in(['white', 'black', 'random'])],
             'is_rated' => ['sometimes', 'boolean'],
             'is_public' => ['sometimes', 'boolean'],
-            'tournament_id' => ['nullable', 'integer', 'exists:tournaments,id'],
         ];
     }
 }

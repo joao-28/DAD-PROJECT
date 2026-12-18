@@ -51,16 +51,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Payment gateway (Annex A)
+    | External payment gateway (Annex A)
     |--------------------------------------------------------------------------
     |
-    | Leave PAYMENT_GATEWAY_URL empty to run the local simulator.
+    | The platform sends deposits to <base_url>/api/payments and withdrawals
+    | to <base_url>/api/withdraws. The base URL can be overridden locally.
     |
     */
 
-    'gateway' => [
-        'url' => env('PAYMENT_GATEWAY_URL'),
-        'timeout' => env('PAYMENT_GATEWAY_TIMEOUT', 10),
+    'payments' => [
+        'base_url' => env('PAYMENT_GATEWAY_URL') ?: 'https://dad-payments-api.vercel.app',
+        'timeout' => (int) env('PAYMENT_GATEWAY_TIMEOUT', 10),
     ],
 
 ];

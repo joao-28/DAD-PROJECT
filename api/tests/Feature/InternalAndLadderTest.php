@@ -45,7 +45,75 @@ test('the internal endpoint creates an unrated casual game for the WebSocket ser
         ->assertJsonPath('data.black_player.id', $black->id);
 });
 
-test('the internal endpoint settles a rated game exactly once without moving money', function () {
+test('the internal endpoint stores and settles a rated ranked game', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create(['rating_blitz' => 1000]);
+    $black = User::factory()->create(['rating_blitz' => 1000]);
+
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 500]);
+
+    $response = $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson('/api/internal/games', [
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'time_control' => 'blitz',
+            'is_rated' => true,
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.is_rated', true)
+        ->assertJsonPath('data.is_public', true)
+        ->assertJsonPath('data.entry_fee', 50)
+        ->assertJsonPath('data.prize', 90)
+        ->assertJsonPath('data.time_control', 'blitz');
+
+    expect($white->wallet->fresh()->balance)->toBe(450)
+        ->and($black->wallet->fresh()->balance)->toBe(450);
+
+    $gameID = $response->json('data.id');
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson("/api/internal/games/{$gameID}/finish", [
+            'result' => 'white',
+            'reason' => 'capture_all',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'finished');
+
+    expect($white->wallet->fresh()->balance)->toBe(540)
+        ->and($black->wallet->fresh()->balance)->toBe(450)
+        ->and($white->fresh()->rating_blitz)->toBe(1020)
+        ->and($black->fresh()->rating_blitz)->toBe(980)
+        ->and($white->fresh()->rating_rapid)->toBe(1000)
+        ->and(RatingHistory::query()->where('game_id', $gameID)->count())->toBe(2);
+});
+
+test('the internal endpoint rejects a ranked game when a player cannot pay', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 10]);
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson('/api/internal/games', [
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'time_control' => 'blitz',
+            'is_rated' => true,
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('balance');
+
+    expect(Game::query()->count())->toBe(0)
+        ->and($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(10);
+});
+
+test('the internal endpoint settles a rated game exactly once', function () {
     config(['services.internal.token' => 'secret-token']);
 
     $white = User::factory()->create(['rating' => 1000, 'rating_deviation' => 350]);
@@ -64,6 +132,9 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->assertCreated()
         ->json();
 
+    expect($white->wallet->fresh()->balance)->toBe(450)
+        ->and($black->wallet->fresh()->balance)->toBe(450);
+
     $this->withHeader('X-Internal-Token', 'secret-token')
         ->postJson("/api/internal/games/{$game['data']['id']}/finish", [
             'result' => 'white',
@@ -74,8 +145,8 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->assertJsonPath('data.result', 'white')
         ->assertJsonPath('data.winner.id', $white->id);
 
-    expect($white->wallet->fresh()->balance)->toBe(500)
-        ->and($black->wallet->fresh()->balance)->toBe(500)
+    expect($white->wallet->fresh()->balance)->toBe(540)
+        ->and($black->wallet->fresh()->balance)->toBe(450)
         ->and($white->fresh()->rating)->toBe(1020)
         ->and($black->fresh()->rating)->toBe(980)
         ->and($white->fresh()->rating_blitz)->toBe(1020)
@@ -88,9 +159,49 @@ test('the internal endpoint settles a rated game exactly once without moving mon
         ->postJson("/api/internal/games/{$game['data']['id']}/finish", ['result' => 'white'])
         ->assertOk();
 
-    expect($white->wallet->fresh()->balance)->toBe(500)
-        ->and($black->wallet->fresh()->balance)->toBe(500)
+    expect($white->wallet->fresh()->balance)->toBe(540)
+        ->and($black->wallet->fresh()->balance)->toBe(450)
         ->and(RatingHistory::query()->count())->toBe(2);
+});
+
+test('the internal endpoint stores websocket moves for replay', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+    $game = Game::factory()->inProgress()->create([
+        'white_player_id' => $white->id,
+        'black_player_id' => $black->id,
+        'time_control' => 'rapid',
+    ]);
+
+    $payload = [
+        'player_id' => $white->id,
+        'number' => 1,
+        'from' => 'b6',
+        'to' => 'c5',
+        'path' => [
+            ['row' => 2, 'col' => 1],
+            ['row' => 3, 'col' => 2],
+        ],
+        'captured' => [],
+        'is_promotion' => false,
+    ];
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson("/api/internal/games/{$game->id}/moves", $payload)
+        ->assertCreated()
+        ->assertJsonPath('data.number', 1)
+        ->assertJsonPath('data.from', 'b6')
+        ->assertJsonPath('data.to', 'c5');
+
+    // The Node engine may retry a move; the unique number keeps it idempotent.
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson("/api/internal/games/{$game->id}/moves", $payload)
+        ->assertCreated();
+
+    expect($game->moves()->count())->toBe(1)
+        ->and($game->moves()->first()->path)->toBe($payload['path']);
 });
 
 test('the ladder returns players ordered by rating with positions', function () {
@@ -170,4 +281,45 @@ test('platform settings are public but only admins can change them', function ()
         ->assertOk()
         ->assertJsonPath('data.currency_name', 'EuroCoin')
         ->assertJsonPath('data.eur_to_coins_rate', 50);
+});
+
+test('stats summarise the authenticated player finished games', function () {
+    $user = User::factory()->create();
+    $opponent = User::factory()->create();
+
+    Game::factory()->finished('white')->create([
+        'white_player_id' => $user->id,
+        'black_player_id' => $opponent->id,
+        'time_control' => 'blitz',
+    ]);
+    Game::factory()->finished('black')->create([
+        'white_player_id' => $user->id,
+        'black_player_id' => $opponent->id,
+        'time_control' => 'blitz',
+    ]);
+    Game::factory()->finished('draw')->create([
+        'white_player_id' => $opponent->id,
+        'black_player_id' => $user->id,
+        'time_control' => 'rapid',
+    ]);
+
+    RatingHistory::factory()->create([
+        'user_id' => $user->id,
+        'format' => 'blitz',
+        'rating_before' => 1000,
+        'rating_after' => 1016,
+    ]);
+
+    $this->actingAs($user, 'sanctum')
+        ->getJson('/api/stats')
+        ->assertOk()
+        ->assertJsonPath('data.summary.games', 3)
+        ->assertJsonPath('data.summary.wins', 1)
+        ->assertJsonPath('data.summary.losses', 1)
+        ->assertJsonPath('data.summary.draws', 1)
+        ->assertJsonPath('data.formats.blitz.games', 2)
+        ->assertJsonPath('data.formats.rapid.games', 1)
+        ->assertJsonPath('data.rating_history.blitz.0.rating_before', 1000)
+        ->assertJsonPath('data.rating_history.blitz.0.rating_after', 1016)
+        ->assertJsonPath('data.rating_history.blitz.0.rating_delta', 16);
 });

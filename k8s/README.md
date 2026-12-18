@@ -5,7 +5,9 @@ Laravel API, Socket.IO server, Vue SPA and a SQLite database on a
 PersistentVolumeClaim.
 
 Everything is reachable through a single host, so the SPA keeps using relative
-paths (`/api`, `/socket.io`) and no CORS configuration is needed:
+paths (`/api`, `/socket.io`). CORS is therefore not needed for the app itself;
+it is nevertheless restricted to the configured origins instead of `*`, and the
+Socket.IO server only accepts the same configured origin.
 
 ```
 http://web-dad-group-36-172.22.21.253.sslip.io
@@ -92,12 +94,14 @@ Copy-Item k8s/01-secret.example k8s/01-secret.yaml
 `k8s/01-secret.yaml` is git-ignored and must never be committed. Use the same
 host as the ingress rule in `APP_URL`.
 
-`INTERNAL_API_TOKEN` is the shared secret between the API and the WebSocket
-service: the Node server sends it in the `X-Internal-Token` header when it
-reports a finished game to `POST /api/internal/games/{id}/finish`. Use any long
+The wallet uses the external payment gateway described in Annex A. The API
+defaults to `https://dad-payments-api.vercel.app` when `PAYMENT_GATEWAY_URL` is
+missing or empty; set it explicitly in the secret if a different gateway is
+needed. `INTERNAL_API_TOKEN` is the shared secret between the API and the
+WebSocket service: the Node server sends it in the `X-Internal-Token` header when
+it reports a finished game to `POST /api/internal/games/{id}/finish`. Use any long
 random string (for example `-join ((1..64) | % { '{0:x}' -f (Get-Random -Maximum 16) })`
-in PowerShell) and keep it identical on both deployments. `PAYMENT_GATEWAY_URL`
-can stay empty to use the local payment simulator.
+in PowerShell) and keep it identical on both deployments.
 
 Alternatively create it directly:
 
@@ -115,6 +119,10 @@ kubectl -n dad-group-36 create secret generic dad-secrets \
   --from-literal=SESSION_DRIVER=database \
   --from-literal=CACHE_STORE=database \
   --from-literal=QUEUE_CONNECTION=database \
+  --from-literal=CORS_ALLOWED_ORIGINS="http://web-dad-group-36-172.22.21.253.sslip.io" \
+  --from-literal=CORS_ORIGIN="http://web-dad-group-36-172.22.21.253.sslip.io" \
+  --from-literal=SANCTUM_EXPIRATION=10080 \
+  --from-literal=PAYMENT_GATEWAY_URL="https://dad-payments-api.vercel.app" \
   --from-literal=INTERNAL_API_TOKEN="<random-token>"
 ```
 
@@ -130,6 +138,7 @@ kubectl apply -f k8s/10-api.yaml
 kubectl apply -f k8s/20-websockets.yaml
 kubectl apply -f k8s/30-frontend.yaml
 kubectl apply -f k8s/40-ingress.yaml
+kubectl apply -f k8s/50-sqlite-backup.yaml
 ```
 
 `kubectl apply -f k8s/` also works: `01-secret.example` has no `.yaml`
@@ -160,9 +169,9 @@ Tags currently running in `dad-group-36`:
 
 | Image | Tag |
 |---|---|
-| `api` | `v1.0.1` |
-| `ws` | `v1.0.0` |
-| `web` | `v1.0.0` |
+| `api` | `v1.4.0` |
+| `ws` | `v1.4.0` |
+| `web` | `v1.4.0` |
 
 `v1.0.1` only adds a middleware (`ForceJsonResponse`) that forces JSON
 negotiation on `/api/*`, so a request without an `Accept` header returns `401`
@@ -194,6 +203,21 @@ Manual seed (safe to repeat):
 ```sh
 kubectl -n dad-group-36 exec deploy/dad-api -- php artisan db:seed --force
 ```
+
+### Backups
+
+`k8s/50-sqlite-backup.yaml` runs `php artisan database:backup --keep=7` every
+night at 03:00. It uses SQLite's `VACUUM INTO` to write a consistent copy to
+`/data/backups/database-YYYYmmdd-HHMMSS.sqlite` on the same PVC and keeps the
+seven newest files. Run it on demand with:
+
+```sh
+kubectl -n dad-group-36 create job --from=cronjob/dad-sqlite-backup dad-sqlite-backup-manual
+kubectl -n dad-group-36 logs job/dad-sqlite-backup-manual
+```
+
+To restore, scale the API to zero, copy the chosen file over
+`/data/database.sqlite` (for example with `kubectl cp`), then scale back to one.
 
 ## 7. Verify
 
@@ -264,5 +288,9 @@ API, so it is only a fallback.
   be the production choice.
 - The WebSocket server keeps match state in memory, so a restart aborts live
   matches. That will be handled when the game logic is implemented.
-- Containers run as their image default user (root for the API). Non-root
-  hardening is deferred; the API pod uses `fsGroup: 33` for the volume.
+- Containers run as non-root: the API as `www-data` (uid 33), the WebSocket
+  server as `node` (uid 1000) and the SPA on the unprivileged nginx image
+  (uid 101), all with privilege escalation disabled and Linux capabilities
+  dropped. The API pod keeps `fsGroup: 33` so the SQLite volume stays writable.
+- Sanctum tokens expire after 7 days (`SANCTUM_EXPIRATION`, in minutes) and
+  login/register are rate limited per e-mail+IP and per IP.

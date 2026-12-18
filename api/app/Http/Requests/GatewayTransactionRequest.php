@@ -6,13 +6,13 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Shared payload validation for the external payment gateway (Annex A).
+ * Shared payload validation for the internal payment simulator (Annex A).
  *
- * The gateway simulates failures for references that the platform cannot
- * pre-validate by design (MBWAY numbers starting with 90, PayPal emails
- * starting with xx, IBANs starting with XX, MB entities starting with 9 and
- * Visa numbers starting with 40). Those references must pass validation here
- * so the platform can exercise the gateway error handling.
+ * The simulator rejects references that the platform cannot pre-validate by
+ * design (MBWAY numbers starting with 90, PayPal emails starting with xx,
+ * IBANs starting with XX, MB entities starting with 9 and Visa numbers starting
+ * with 40). Those references must pass validation here so the platform can
+ * exercise the simulator error handling.
  */
 abstract class GatewayTransactionRequest extends FormRequest
 {
@@ -30,6 +30,25 @@ abstract class GatewayTransactionRequest extends FormRequest
             'type' => ['required', 'string', Rule::in(['MBWAY', 'PAYPAL', 'IBAN', 'MB', 'VISA'])],
             'reference' => ['required', 'string', ...$this->referenceRules()],
             'value' => ['required', 'integer', 'min:1', 'max:99'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'type.required' => 'Escolhe um método de pagamento.',
+            'type.in' => 'O método de pagamento escolhido não é suportado.',
+            'reference.required' => 'Introduz a referência do pagamento.',
+            'reference.string' => 'A referência tem de ser texto.',
+            'reference.regex' => 'A referência não tem o formato correto para o método escolhido.',
+            'reference.email' => 'Introduz um email válido para o PayPal.',
+            'value.required' => 'Introduz o valor do pagamento.',
+            'value.integer' => 'O valor tem de ser um número inteiro.',
+            'value.min' => 'O valor mínimo é 1 Ð.',
+            'value.max' => 'O valor máximo é 99 Ð.',
         ];
     }
 

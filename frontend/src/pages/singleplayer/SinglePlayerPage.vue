@@ -1,10 +1,17 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
+import GameResultDialog from '@/components/game/GameResultDialog.vue'
+import MoveHistory from '@/components/checkers/MoveHistory.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
+import { useAuthStore } from '@/stores/auth'
+import redFlagIcon from '@/assets/red-flag-waving.svg'
+
+const authStore = useAuthStore()
 
 const modes = [
   {
@@ -46,6 +53,10 @@ const preset = ref('blitz')
 const customMinutes = ref(10)
 const customIncrement = ref(0)
 const gameStarted = ref(false)
+const boardRef = ref(null)
+const boardKey = ref(0)
+const resignOpen = ref(false)
+const resultDismissed = ref(false)
 
 const selectedPreset = computed(() =>
   presets.find((item) => item.id === preset.value),
@@ -59,9 +70,15 @@ const randomColor = computed(() => colorChoice.value === 'random')
 
 const colorLabel = (color) => (color === 'white' ? 'Brancas' : 'Pretas')
 
-const opponentColor = computed(() =>
-  playerColor.value === 'white' ? 'black' : 'white',
-)
+const otherColor = (color) => (color === 'white' ? 'black' : 'white')
+
+const bottomColor = computed(() => {
+  if (mode.value === 'local') return boardRef.value?.turn ?? 'white'
+
+  return playerColor.value ?? 'white'
+})
+
+const topColor = computed(() => otherColor(bottomColor.value))
 
 const matchTitle = computed(() =>
   mode.value === 'local' ? 'Treino · 2 Jogadores' : 'Treino · Bot',
@@ -75,14 +92,14 @@ const matchDetails = computed(() =>
 
 const topName = computed(() =>
   mode.value === 'local'
-    ? `Jogador · ${colorLabel(opponentColor.value)}`
+    ? `Jogador · ${colorLabel(topColor.value)}`
     : `Bot · ${selectedDifficulty.value?.label ?? ''}`,
 )
 
 const bottomName = computed(() =>
   mode.value === 'local'
-    ? `Jogador · ${colorLabel(playerColor.value)}`
-    : `Tu · ${colorLabel(playerColor.value)}`,
+    ? `Jogador · ${colorLabel(bottomColor.value)}`
+    : `Tu · ${colorLabel(bottomColor.value)}`,
 )
 
 const matchRows = computed(() => {
@@ -154,11 +171,24 @@ const startGame = () => {
         : 'black'
       : colorChoice.value
 
+  resultDismissed.value = false
+  boardKey.value += 1
   gameStarted.value = true
 }
 
 const backToSetup = () => {
+  resultDismissed.value = false
+  boardKey.value += 1
   gameStarted.value = false
+}
+
+const resignGame = () => {
+  resignOpen.value = true
+}
+
+const confirmResign = () => {
+  resignOpen.value = false
+  boardRef.value?.resign()
 }
 
 const swatchClass = (id) => {
@@ -172,6 +202,103 @@ const swatchStyle = (id) =>
   id === 'random'
     ? 'background: linear-gradient(90deg, #F8FCF4 0 50%, #26351F 50% 100%);'
     : null
+
+const drawReasonLabels = {
+  threefold_repetition: 'Repetição de posição',
+  twenty_moves: 'Regra dos 20 lances',
+  forca: 'Regra da forçada',
+}
+
+const showResult = computed(
+  () =>
+    gameStarted.value &&
+    !resultDismissed.value &&
+    Boolean(boardRef.value?.isGameOver),
+)
+
+const resultOutcome = computed(() => {
+  const board = boardRef.value
+
+  if (!board) return 'win'
+  if (board.drawReason) return 'draw'
+  if (mode.value === 'local') return 'neutral'
+
+  return board.winner === playerColor.value ? 'win' : 'loss'
+})
+
+const resultTitle = computed(() => {
+  const board = boardRef.value
+
+  if (!board) return ''
+  if (board.drawReason) return 'Empate'
+
+  if (mode.value === 'local') {
+    return board.winner === 'white' ? 'Vitória das Brancas' : 'Vitória das Pretas'
+  }
+
+  return board.winner === playerColor.value ? 'Vitória' : 'Derrota'
+})
+
+const resultSubtitle = computed(() => {
+  const board = boardRef.value
+
+  if (!board) return ''
+  if (board.drawReason) return 'A partida terminou em igualdade.'
+
+  if (mode.value === 'local') {
+    return board.winner === 'white'
+      ? 'As brancas venceram a partida.'
+      : 'As pretas venceram a partida.'
+  }
+
+  return board.winner === playerColor.value
+    ? 'Ganhaste ao bot!'
+    : 'O bot venceu a partida.'
+})
+
+const resultReason = computed(() => {
+  const reason = boardRef.value?.drawReason
+
+  return reason ? (drawReasonLabels[reason] ?? reason) : ''
+})
+
+const resultStats = computed(() => {
+  const stats = [
+    { label: 'Jogadas', value: String(boardRef.value?.history?.length ?? 0) },
+    { label: 'Tempo', value: timeSummary.value },
+  ]
+
+  if (mode.value === 'bot') {
+    stats.push({
+      label: 'Dificuldade',
+      value: selectedDifficulty.value?.label ?? '—',
+    })
+  } else {
+    stats.push({ label: 'Modo', value: '2 jogadores' })
+  }
+
+  return stats
+})
+
+const closeResult = () => {
+  resultDismissed.value = true
+}
+
+const rematch = () => {
+  resultDismissed.value = false
+  boardKey.value += 1
+}
+
+const backToSetupFromResult = () => {
+  backToSetup()
+}
+
+watch(
+  () => boardRef.value?.isGameOver,
+  (over) => {
+    if (over) resultDismissed.value = false
+  },
+)
 </script>
 
 <template>
@@ -374,22 +501,71 @@ const swatchStyle = (id) =>
 
     <MatchLayout v-else :title="matchTitle" :details="matchDetails">
       <template #board>
-        <PlayerBar :name="topName" />
+        <PlayerBar
+          :name="topName"
+          :color="topColor"
+          :guest="!authStore.isLoggedIn"
+          :admin="authStore.isAdmin"
+          :show-avatar="mode !== 'bot'"
+        />
         <Board
+          :key="boardKey"
+          ref="boardRef"
           :player-color="playerColor"
           :mode="mode"
           :difficulty="difficulty"
           :time-control="timeControl"
+          status-box
           class="!my-1"
         />
-        <PlayerBar :name="bottomName" />
+        <PlayerBar
+          :name="bottomName"
+          :color="bottomColor"
+          :guest="!authStore.isLoggedIn"
+          :admin="authStore.isAdmin"
+          :photo="authStore.currentUser?.photo_url ?? null"
+        />
       </template>
+
+      <MoveHistory :history="boardRef?.history ?? []" />
 
       <InfoCard title="Configuração" :rows="matchRows" />
 
-      <Button variant="outline" class="w-full" @click="backToSetup">
-        Voltar à escolha
-      </Button>
+      <div class="flex flex-wrap gap-3">
+        <Button variant="outline" class="flex-1" @click="backToSetup">
+          Voltar à escolha
+        </Button>
+        <Button
+          v-if="mode === 'bot'"
+          variant="outline"
+          class="flex-1 border-foreground"
+          :disabled="boardRef?.isGameOver"
+          @click="resignGame"
+        >
+          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4" />
+          Desistir
+        </Button>
+      </div>
     </MatchLayout>
+
+    <ConfirmDialog
+      :open="resignOpen"
+      @confirm="confirmResign"
+      @cancel="resignOpen = false"
+    />
+
+    <GameResultDialog
+      :open="showResult"
+      :outcome="resultOutcome"
+      :title="resultTitle"
+      :subtitle="resultSubtitle"
+      :reason="resultReason"
+      :stats="resultStats"
+      primary-label="Jogar novamente"
+      secondary-label="Voltar à escolha"
+      @close="closeResult"
+      @primary="rematch"
+      @secondary="backToSetupFromResult"
+    />
   </div>
 </template>

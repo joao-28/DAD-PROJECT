@@ -2,6 +2,7 @@ import { createServer } from "node:http"
 import { Server } from "socket.io"
 
 import { config } from "./config.js"
+import { socketAuth } from "./auth.js"
 import { handleConnectionEvents } from "./events/connection.js"
 import { handleClockTick, handleGameEvents } from "./events/game.js"
 
@@ -25,12 +26,20 @@ const handleHttpRequest = (request, response) => {
 export const serverStart = (port = config.port) => {
     server.http = createServer(handleHttpRequest)
 
+    const allowedOrigins = config.corsOrigin
+        .split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean)
+
     server.io = new Server(server.http, {
         path: config.path,
         cors: {
-            origin: config.corsOrigin,
+            // No list means the socket is only reachable from the same origin.
+            origin: allowedOrigins.length > 0 ? allowedOrigins : false,
         },
     })
+
+    server.io.use(socketAuth)
 
     server.io.on("connection", (socket) => {
         console.log(`[Connection] New socket ${socket.id}`)

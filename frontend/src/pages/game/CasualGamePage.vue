@@ -1,20 +1,32 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import axios from 'axios'
 import { Button } from '@/components/ui/button'
 import { toast } from 'vue-sonner'
 import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
+import GameResultDialog from '@/components/game/GameResultDialog.vue'
 import InfoCard from '@/components/home/InfoCard.vue'
 import { timeControlLabel, useGameStore } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
+import { useAuthStore } from '@/stores/auth'
+import { useAPIStore } from '@/stores/api'
 import GameReplay from '@/components/checkers/GameReplay.vue'
+import MoveHistory from '@/components/checkers/MoveHistory.vue'
+import GameChat from '@/components/game/GameChat.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import handshakeIcon from '@/assets/handshake.svg'
+import redFlagIcon from '@/assets/red-flag-waving.svg'
 
+const apiBaseURL = inject('apiBaseURL')
 const route = useRoute()
 const router = useRouter()
 const socketStore = useSocketStore()
 const gameStore = useGameStore()
+const authStore = useAuthStore()
+const apiStore = useAPIStore()
 
 const loading = ref(true)
 const now = ref(Date.now())
@@ -22,15 +34,31 @@ let clockId = null
 
 const game = computed(() => gameStore.game)
 const reviewing = ref(false)
+const resignOpen = ref(false)
+const resultDismissed = ref(false)
+const ratingDelta = ref(null)
+let ratingTimer = null
 
 watch(
   [() => game.value?.id, () => game.value?.status],
-  () => {
+  ([id, status], previous) => {
     reviewing.value = false
+
+    if (id !== previous?.[0] || status !== 'finished') {
+      resultDismissed.value = false
+      ratingDelta.value = null
+
+      if (ratingTimer !== null) {
+        clearTimeout(ratingTimer)
+        ratingTimer = null
+      }
+    }
   },
 )
 const myColor = computed(() => gameStore.myColor)
 const isPlayer = computed(() => myColor.value !== null)
+const isRanked = computed(() => Boolean(game.value?.rated))
+const isTournament = computed(() => game.value?.mode === 'tournament')
 
 const topColor = computed(() =>
   gameStore.isSpectator ? 'black' : gameStore.opponentColor,
@@ -42,9 +70,32 @@ const bottomColor = computed(() =>
 const playerName = (color) => {
   const player = gameStore.playerAt(color)
 
-  if (!player) return color === 'white' ? 'Brancas' : 'Pretas'
+  if (!player) return 'À espera de oponente'
 
   return `${player.name}${player.guest ? ' (convidado)' : ''}`
+}
+
+const playerGuest = (color) => Boolean(gameStore.playerAt(color)?.guest)
+
+const playerAdmin = (color) => {
+  const player = gameStore.playerAt(color)
+
+  return (
+    String(player?.id ?? '') === gameStore.myID &&
+    authStore.isAdmin
+  )
+}
+
+const playerPhoto = (color) => {
+  const player = gameStore.playerAt(color)
+
+  if (!player) return null
+
+  if (String(player.id) === gameStore.myID && authStore.currentUser?.photo_url) {
+    return authStore.currentUser.photo_url
+  }
+
+  return player.photo_url ?? null
 }
 
 const formatTime = (seconds) => {
@@ -79,22 +130,78 @@ const remainingFor = (color) => {
 const topTime = computed(() => formatTime(remainingFor(topColor.value)))
 const bottomTime = computed(() => formatTime(remainingFor(bottomColor.value)))
 
+const isLowTime = (color) => {
+  const seconds = remainingFor(color)
+
+  return seconds !== null && seconds > 0 && seconds <= 20
+}
+
+const myClock = computed(() => {
+  const color = gameStore.myColor
+
+  if (!isPlayer.value || !color) return null
+
+  return remainingFor(color)
+})
+
+const lowTimeWarned = ref(false)
+
+watch(
+  myClock,
+  (seconds) => {
+    if (seconds === null) return
+
+    if (seconds > 20) {
+      lowTimeWarned.value = false
+      return
+    }
+
+    if (seconds <= 20 && seconds > 0 && !lowTimeWarned.value) {
+      lowTimeWarned.value = true
+      toast.warning('Restam 20 segundos no teu relógio.')
+    }
+  },
+  { flush: 'post' },
+)
+
 const title = computed(() => {
   if (!game.value) return 'Partida casual'
-  if (gameStore.isSpectator) return 'A assistir · Casual'
+  if (isTournament.value) return gameStore.isSpectator ? 'A assistir · Torneio' : 'Partida de torneio'
+  if (gameStore.isSpectator) return isRanked.value ? 'A assistir · Ranked' : 'A assistir · Casual'
 
-  return 'Partida casual'
+  return isRanked.value ? 'Partida ranked' : 'Partida casual'
 })
 
 const details = computed(() => {
   if (!game.value) return ''
 
   const base = timeControlLabel(game.value.timeControl)
+  if (isTournament.value) return `${base} · Torneio · Altera o rating`
+  
+  const ratingNote =
+    game.value.ratingWindow === null || game.value.ratingWindow === undefined
+      ? 'Rating livre'
+      : `Rating ±${game.value.ratingWindow}`
 
-  return gameStore.isSpectator
-    ? `${base} · Estás a assistir`
-    : `${base} · Sem entrada · Não altera o rating`
+  if (gameStore.isSpectator) {
+    return `${base} · ${isRanked.value ? 'Ranked' : 'Casual'} · Estás a assistir`
+  }
+
+  return isRanked.value
+    ? `${base} · Ranked · Altera o rating`
+    : `${base} · Sem entrada · ${ratingNote}`
 })
+
+const copyCode = async () => {
+  if (!game.value?.joinCode) return
+
+  try {
+    await navigator.clipboard.writeText(game.value.joinCode)
+    toast.success('Código da sala copiado.')
+  } catch {
+    toast.error('Não foi possível copiar o código.')
+  }
+}
 
 const drawOfferIsMine = computed(() => {
   const offer = game.value?.drawOffer
@@ -113,6 +220,30 @@ const drawOfferIsIncoming = computed(() => {
   )
 })
 
+const opponentAbandoned = computed(() => {
+  const state = game.value
+
+  if (!isPlayer.value || state?.status !== 'playing' || !state.abandoned) return false
+
+  return state.abandoned.color === gameStore.opponentColor
+})
+
+const opponentDisconnected = computed(() => {
+  const state = game.value
+
+  if (!isPlayer.value || state?.status !== 'playing' || opponentAbandoned.value) {
+    return false
+  }
+
+  return Boolean(state.disconnected?.[gameStore.opponentColor])
+})
+
+const claimVictory = async () => {
+  const ack = await gameStore.claimVictory()
+
+  if (!ack.ok) toast.error('Não foi possível reclamar a vitória.')
+}
+
 const reasonLabel = (reason) => {
   const labels = {
     capture_all: 'todas as peças capturadas',
@@ -120,6 +251,7 @@ const reasonLabel = (reason) => {
     resign: 'desistência',
     timeout: 'tempo esgotado',
     agreement: 'acordo mútuo',
+    abandonment: 'abandono do adversário',
     forca: 'regra da forçada',
     threefold_repetition: 'repetição de posição',
     twenty_moves: 'regra dos 20 lances',
@@ -152,14 +284,133 @@ const resultText = computed(() => {
     : `Perdeste${suffix}.`
 })
 
+const capitalize = (text) => (text ? `${text[0].toUpperCase()}${text.slice(1)}` : '')
+
+const resultOutcome = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return 'win'
+  if (state.result === 'draw') return 'draw'
+  if (!isPlayer.value) return 'neutral'
+
+  return state.winner === myColor.value ? 'win' : 'loss'
+})
+
+const resultTitle = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return ''
+  if (state.result === 'draw') return 'Empate'
+
+  if (!isPlayer.value) {
+    return state.winner === 'white' ? 'Vitória das Brancas' : 'Vitória das Pretas'
+  }
+
+  return state.winner === myColor.value ? 'Vitória' : 'Derrota'
+})
+
+const resultSubtitle = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return ''
+  if (state.result === 'draw') return 'A partida terminou em igualdade.'
+
+  if (!isPlayer.value) {
+    return state.winner === 'white'
+      ? 'As brancas venceram a partida.'
+      : 'As pretas venceram a partida.'
+  }
+
+  return state.winner === myColor.value ? 'Ganhaste a partida!' : 'Perdeste a partida.'
+})
+
+const resultReason = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished' || !state.resultReason) return ''
+
+  return capitalize(reasonLabel(state.resultReason))
+})
+
+const resultStats = computed(() => {
+  const state = game.value
+
+  if (!state || state.status !== 'finished') return []
+
+  const stats = [
+    { label: 'Jogadas', value: String(state.moves ?? 0) },
+    { label: 'Tempo', value: timeControlLabel(state.timeControl) },
+  ]
+
+  if (isPlayer.value) {
+    stats.push({ label: 'Oponente', value: playerName(gameStore.opponentColor) })
+  } else {
+    stats.push({ label: 'Brancas', value: playerName('white') })
+    stats.push({ label: 'Pretas', value: playerName('black') })
+  }
+
+  return stats
+})
+
+const closeResult = () => {
+  resultDismissed.value = true
+}
+
+const reviewFromResult = () => {
+  resultDismissed.value = true
+  reviewing.value = true
+}
+
+const loadRatingDelta = (gameID) => {
+  if (ratingTimer !== null) clearTimeout(ratingTimer)
+
+  let attempts = 0
+
+  const attempt = async () => {
+    if (
+      !game.value ||
+      Number(game.value.id) !== Number(gameID) ||
+      game.value.status !== 'finished'
+    ) {
+      return
+    }
+
+    try {
+      const response = await axios.get(`${apiBaseURL}/games/${gameID}`)
+      const data = response.data.data ?? response.data
+      const delta = data?.rating_delta
+
+      if (delta !== null && delta !== undefined) {
+        ratingDelta.value = Number(delta)
+
+        return
+      }
+    } catch {
+      // A partida pode ainda estar a ser liquidada no servidor.
+    }
+
+    attempts += 1
+
+    if (attempts < 4) {
+      ratingTimer = setTimeout(attempt, 800)
+    }
+  }
+
+  ratingTimer = setTimeout(attempt, 500)
+}
+
 const statusMessage = computed(() => {
   const state = game.value
 
   if (!state) return ''
 
   if (state.status === 'waiting') {
+    if (isRanked.value) {
+      return isPlayer.value ? 'À procura de oponente…' : 'À espera de oponente.'
+    }
+
     return isPlayer.value
-      ? 'À espera que alguém entre na tua mesa.'
+      ? 'À espera que alguém entre na tua sala.'
       : 'À espera de oponente.'
   }
 
@@ -170,24 +421,95 @@ const statusMessage = computed(() => {
   return resultText.value
 })
 
+const isMyTurn = computed(() => {
+  const state = game.value
+
+  return (
+    state?.status === 'playing' &&
+    isPlayer.value &&
+    state.turn === myColor.value
+  )
+})
+
+// Lichess-style grace: the clock is frozen until the first move. The player to
+// move sees the remaining seconds of that free window.
+const firstMoveSeconds = computed(() => {
+  const state = game.value
+
+  if (
+    state?.status !== 'playing' ||
+    state.moves > 0 ||
+    !state.firstMoveDeadline
+  ) {
+    return null
+  }
+
+  return Math.max(0, Math.ceil((state.firstMoveDeadline - now.value) / 1000))
+})
+
+const turnMessage = computed(() => {
+  const state = game.value
+
+  if (!state) return ''
+
+  if (state.status === 'waiting') {
+    return isPlayer.value ? 'À espera de um oponente…' : 'À espera de oponente.'
+  }
+
+  if (state.status === 'finished') return resultText.value
+
+  if (firstMoveSeconds.value !== null) {
+    if (isMyTurn.value) {
+      return `Primeira jogada · ${firstMoveSeconds.value}s`
+    }
+
+    return isPlayer.value
+      ? 'À espera da primeira jogada…'
+      : `Primeira jogada · ${firstMoveSeconds.value}s`
+  }
+
+  if (gameStore.isSpectator) {
+    return `Vez das ${state.turn === 'white' ? 'brancas' : 'pretas'}`
+  }
+
+  return state.turn === myColor.value ? 'A tua vez' : 'Vez do oponente'
+})
+
 const moveRows = computed(() => {
   const state = game.value
 
   if (!state) return []
 
-  return [
+  const rows = [
     { label: 'Estado', value: state.status === 'playing' ? 'A decorrer' : state.status === 'waiting' ? 'À espera' : 'Terminada' },
     { label: 'Jogadas', value: String(state.moves) },
     { label: 'Tempo', value: timeControlLabel(state.timeControl) },
   ]
+
+  if (isRanked.value) {
+    const current = authStore.currentUser?.ratings?.[state.timeControl]
+
+    if (current) {
+      rows.push({
+        label: 'Rating',
+        value: `${current.rating}${current.is_provisional ? ' (provisório)' : ''}`,
+      })
+    }
+  }
+
+  return rows
 })
 
 const onMove = (path) => {
   gameStore.makeMove(path)
 }
 
-const resign = async () => {
-  if (!window.confirm('Desistir desta partida?')) return
+const resign = () => {
+  resignOpen.value = true
+}
+
+const confirmResign = async () => {
+  resignOpen.value = false
 
   const ack = await gameStore.resign()
 
@@ -214,19 +536,27 @@ const cancelTable = async () => {
   const ack = await gameStore.cancelGame()
 
   if (ack.ok) {
-    router.push('/play')
+    router.push(isRanked.value ? '/game' : '/play')
   } else {
-    toast.error('Não foi possível cancelar a mesa.')
+    toast.error('Não foi possível cancelar a sala.')
   }
 }
 
 const backToLobby = () => {
+  const target = isRanked.value ? '/game' : '/play'
+
   gameStore.leaveGame()
-  router.push('/play')
+  router.push(target)
+}
+
+const leaveFromResult = () => {
+  backToLobby()
 }
 
 const enter = async () => {
   const id = Number(route.params.id)
+
+  lowTimeWarned.value = false
 
   if (!Number.isFinite(id) || id <= 0) {
     loading.value = false
@@ -241,7 +571,7 @@ const enter = async () => {
 
   loading.value = false
 
-  if (!ok) {
+  if (!ok && !gameStore.lastError?.message) {
     toast.error('Não foi possível entrar na partida.')
   }
 }
@@ -258,7 +588,13 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (clockId !== null) clearInterval(clockId)
-  gameStore.leaveGame()
+
+  if (ratingTimer !== null) {
+    clearTimeout(ratingTimer)
+    ratingTimer = null
+  }
+
+  gameStore.detach()
 })
 
 // React to direct navigation between two games without remounting the page.
@@ -276,6 +612,28 @@ watch(
     if (error?.message) toast.error(error.message)
   },
 )
+
+// Ranked games change the player's Elo on the server. Refresh the cached user
+// so the header and the ranking page show the new value.
+watch(
+  () => gameStore.isFinished,
+  async (finished) => {
+    if (!finished) return
+
+    if (isRanked.value && isPlayer.value && authStore.isLoggedIn && game.value?.id) {
+      loadRatingDelta(game.value.id)
+    }
+
+    if (!isRanked.value || !authStore.isLoggedIn) return
+
+    try {
+      const response = await apiStore.getAuthUser()
+      authStore.currentUser = response.data.data ?? response.data
+    } catch {
+      // The result is already settled; a stale display is not fatal.
+    }
+  },
+)
 </script>
 
 <template>
@@ -289,7 +647,7 @@ watch(
   >
     <p class="text-lg font-bold">Partida indisponível</p>
     <p class="mt-2 text-sm text-muted-foreground">
-      Pode já ter terminado ou o servidor de jogo está inacessível.
+      {{ gameStore.lastError?.message ?? 'Pode já ter terminado ou o servidor de jogo está inacessível.' }}
     </p>
     <Button class="mt-6" @click="backToLobby">Voltar ao lobby</Button>
   </div>
@@ -299,6 +657,11 @@ watch(
   <PlayerBar
     :name="playerName(topColor)"
     :time="reviewing ? null : topTime"
+    :color="topColor"
+    :guest="playerGuest(topColor)"
+    :admin="playerAdmin(topColor)"
+    :photo="playerPhoto(topColor)"
+    :low="!reviewing && isLowTime(topColor)"
   />
 
   <GameReplay
@@ -307,17 +670,44 @@ watch(
     :player-color="bottomColor"
   />
 
-  <Board
-    v-else
-    :player-color="bottomColor"
-    :network-state="game"
-    :read-only="!isPlayer"
-    @move="onMove"
-  />
+  <template v-else>
+    <div class="mx-auto mb-1 flex max-w-[560px] justify-center">
+      <div
+        role="status"
+        aria-live="polite"
+        class="inline-flex items-center gap-2 rounded-full border px-5 py-2 text-sm font-bold shadow-sm transition-colors"
+        :class="
+          isMyTurn
+            ? 'border-[#A9C98A] bg-[#F0F8E8] text-[#2F4A22]'
+            : 'border-border bg-card text-muted-foreground'
+        "
+      >
+        <span
+          class="size-2 rounded-full"
+          :class="isMyTurn ? 'bg-[#4F7A35]' : 'bg-gray-300'"
+          aria-hidden="true"
+        />
+        {{ turnMessage }}
+      </div>
+    </div>
+
+    <Board
+      :player-color="bottomColor"
+      :network-state="game"
+      :read-only="!isPlayer"
+      :show-status="false"
+      @move="onMove"
+    />
+  </template>
 
   <PlayerBar
     :name="playerName(bottomColor)"
     :time="reviewing ? null : bottomTime"
+    :color="bottomColor"
+    :guest="playerGuest(bottomColor)"
+    :admin="playerAdmin(bottomColor)"
+    :photo="playerPhoto(bottomColor)"
+    :low="!reviewing && isLowTime(bottomColor)"
   />
 </template>
 
@@ -325,10 +715,32 @@ watch(
       <div
         v-if="game.status === 'waiting'"
         role="status"
-        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
+        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-center text-sm font-semibold text-[#2F4A22]"
       >
-        {{ statusMessage }} Partilha o endereço desta página com o teu
-        adversário.
+        {{ statusMessage }}
+        <span
+          v-if="!isRanked && !game.joinCode"
+          class="mt-2 block text-sm font-normal"
+        >
+          Partilha o endereço desta página com o teu adversário.
+        </span>
+      </div>
+
+      <div
+        v-else-if="opponentAbandoned"
+        role="status"
+        class="flex flex-wrap items-center gap-3 rounded-xl border border-[#E0C9A0] bg-[#FBF4E6] px-4 py-3.5 text-sm font-semibold"
+      >
+        O adversário abandonou a partida. Podes reclamar a vitória.
+        <Button size="sm" @click="claimVictory">Reclamar vitória</Button>
+      </div>
+
+      <div
+        v-else-if="opponentDisconnected"
+        role="status"
+        class="rounded-xl border px-4 py-3.5 text-sm font-semibold text-muted-foreground"
+      >
+        O adversário perdeu a ligação. A aguardar que volte…
       </div>
 
       <div
@@ -362,12 +774,32 @@ watch(
       </div>
     </template>
 
+    <MoveHistory :history="game.history ?? []" />
+
+    <GameChat :game-id="game.id" />
+
+    <div
+      v-if="isPlayer && game.joinCode"
+      class="rounded-xl border border-dashed bg-card p-4 text-sm"
+    >
+      <p class="font-semibold">Código da sala</p>
+      <div class="mt-1 flex flex-wrap items-center justify-between gap-3">
+        <strong class="text-lg tracking-widest">{{ game.joinCode }}</strong>
+        <Button size="sm" variant="outline" class="border-foreground" @click="copyCode">
+          Copiar código
+        </Button>
+      </div>
+      <p class="mt-1 text-xs text-muted-foreground">
+        Continua visível enquanto a sala existir.
+      </p>
+    </div>
+
     <InfoCard title="Partida" :rows="moveRows" />
 
     <div class="flex flex-wrap gap-3">
       <template v-if="game.status === 'waiting' && isPlayer">
         <Button size="lg" variant="outline" class="border-foreground" @click="cancelTable">
-          Cancelar mesa
+          Cancelar sala
         </Button>
       </template>
 
@@ -379,20 +811,22 @@ watch(
           :disabled="game.drawOffer !== null && game.drawOffer !== undefined"
           @click="offerDraw"
         >
+          <img :src="handshakeIcon" alt="" aria-hidden="true" class="size-4" />
           Propor empate
         </Button>
         <Button size="lg" variant="outline" class="border-foreground" @click="resign">
+          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4" />
           Desistir
         </Button>
       </template>
       <Button
-          v-if="game.status === 'finished'"
-          size="lg"
-          variant="outline"
-          :disabled="!Array.isArray(game.history)"
-          @click="reviewing = !reviewing"
->
-          {{ reviewing ? 'Voltar ao resultado' : 'Rever o jogo' }}
+        v-if="game.status === 'finished'"
+        size="lg"
+        variant="outline"
+        :disabled="!Array.isArray(game.history)"
+        @click="reviewing = !reviewing"
+      >
+        {{ reviewing ? 'Voltar ao resultado' : 'Rever o jogo' }}
       </Button>
       <Button
         v-if="game.status === 'finished' || !isPlayer"
@@ -403,4 +837,25 @@ watch(
       </Button>
     </div>
   </MatchLayout>
+
+  <ConfirmDialog
+    :open="resignOpen"
+    @confirm="confirmResign"
+    @cancel="resignOpen = false"
+  />
+
+  <GameResultDialog
+    :open="game?.status === 'finished' && !resultDismissed"
+    :outcome="resultOutcome"
+    :title="resultTitle"
+    :subtitle="resultSubtitle"
+    :reason="resultReason"
+    :stats="resultStats"
+    :rating-delta="ratingDelta"
+    primary-label="Rever o jogo"
+    secondary-label="Voltar ao lobby"
+    @close="closeResult"
+    @primary="reviewFromResult"
+    @secondary="leaveFromResult"
+  />
 </template>

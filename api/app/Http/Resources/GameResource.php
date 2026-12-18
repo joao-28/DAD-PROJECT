@@ -15,6 +15,8 @@ class GameResource extends JsonResource
         return [
             'id' => $this->id,
             'status' => $this->status,
+            'round_number' => $this->round_number,
+            'tournament_id' => $this->tournament_id,
             'time_control' => $this->time_control,
             'is_rated' => (bool) $this->is_rated,
             'is_public' => (bool) $this->is_public,
@@ -29,6 +31,13 @@ class GameResource extends JsonResource
             'moves' => MoveResource::collection($this->whenLoaded('moves')),
             'moves_count' => $this->whenCounted('moves'),
             'history_available' => $this->history_saved_at !== null,
+            'rating_delta' => $this->whenLoaded('ratingHistories', function () {
+                $history = $this->ratingHistories->first();
+
+                return $history !== null
+                    ? (int) $history->rating_after - (int) $history->rating_before
+                    : null;
+            }),
             'started_at' => $this->started_at?->toIso8601String(),
             'finished_at' => $this->finished_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),

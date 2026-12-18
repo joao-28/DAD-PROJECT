@@ -29,13 +29,25 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request)
     {
-        if (! Auth::attempt($request->validated())) {
+        $guard = Auth::guard('web');
+
+        if (! $guard->attempt($request->validated())) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
         }
 
-        $user = Auth::user();
+        $user = $guard->user();
+
+        if ($user->isBanned()) {
+            $guard->logout();
+            $user->tokens()->delete();
+
+            throw ValidationException::withMessages([
+                'email' => ['This account has been banned.'],
+            ]);
+        }
+
         $token = $user->createToken('auth_token')->plainTextToken;
 
         return response()->json([

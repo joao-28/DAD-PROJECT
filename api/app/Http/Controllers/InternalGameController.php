@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\FinishGameRequest;
 use App\Http\Requests\StoreInternalGameRequest;
+use App\Http\Requests\StoreInternalMoveRequest;
 use App\Http\Resources\GameResource;
+use App\Http\Resources\MoveResource;
 use App\Models\Game;
 use App\Services\GameMoveHistoryService;
 use App\Services\GameSettlementService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use App\Services\RankedGameService;
 
 class InternalGameController extends Controller
 {
@@ -23,7 +26,7 @@ class InternalGameController extends Controller
             'tournament_id' => null,
             'time_control' => $data['time_control'],
             'status' => 'pending',
-            'is_rated' => false,
+            'is_rated' => $data['is_rated'] ?? false,
             'is_public' => $data['is_public'] ?? true,
             'entry_fee' => 0,
             'prize' => 0,
@@ -58,12 +61,31 @@ class InternalGameController extends Controller
             ->setStatusCode($game->wasRecentlyCreated ? 201 : 200);
     }
 
-    public function finish(
-        FinishGameRequest $request,
-        Game $game,
-        GameSettlementService $settlements,
-        GameMoveHistoryService $history,
-    ): GameResource {
+    public function storeMove(StoreInternalMoveRequest $request, Game $game)
+    {
+        $data = $request->validated();
+
+        // The Node engine may retry after a network hiccup; the unique
+        // (game_id, number) pair keeps the replay idempotent.
+        $move = $game->moves()->updateOrCreate(
+            ['number' => $data['number']],
+            [
+                'player_id' => $data['player_id'],
+                'from_square' => $data['from'],
+                'to_square' => $data['to'],
+                'path' => $data['path'],
+                'captured_squares' => $data['captured'] ?? [],
+                'is_promotion' => $data['is_promotion'] ?? false,
+            ],
+        );
+
+        return (new MoveResource($move))
+            ->response()
+            ->setStatusCode(201);
+    }
+
+    public function finish(FinishGameRequest $request, Game $game, GameSettlementService $settlements)
+    {
         $data = $request->validated();
 
         $game = DB::transaction(
@@ -131,5 +153,10 @@ class InternalGameController extends Controller
                 'moves.player',
             ]),
         );
+    }
+
+    public function show(Game $game)
+    {
+        return new GameResource($game->load(['whitePlayer', 'blackPlayer', 'tournament']));
     }
 }

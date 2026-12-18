@@ -111,50 +111,103 @@ class WalletController extends Controller
             ]);
         }
 
-        $wallet = $this->wallets->walletFor($user);
-
-        if ($wallet->balance < $coins) {
-            throw ValidationException::withMessages([
-                'value' => ['Insufficient wallet balance for this withdrawal.'],
-            ]);
-        }
-
-        $result = $this->gateway->process('withdraw', $data['type'], $data['reference'], (int) $data['value']);
-
-        if (! $result['success']) {
-            throw ValidationException::withMessages([
-                'reference' => [$result['message'] ?? 'The payment gateway rejected the withdrawal.'],
-            ]);
-        }
-
         $payout = (int) floor((int) $data['value'] * (1 - $feePercent / 100));
 
-        $transaction = DB::transaction(function () use ($user, $coins, $payout, $data, $result, $feePercent): WalletTransaction {
-            $transaction = $this->wallets->debit(
-                $user,
-                $coins,
-                'withdraw',
-                'Withdrawal via '.$data['type'],
-                [
-                    'eur' => (int) $data['value'],
-                    'payout_eur' => $payout,
-                    'fee_percent' => $feePercent,
-                ],
-            );
+        $transaction = $this->wallets->requestWithdrawal(
+            $user,
+            $coins,
+            'Withdrawal via '.$data['type'],
+            [
+                'eur' => (int) $data['value'],
+                'payout_eur' => $payout,
+                'fee_percent' => $feePercent,
+            ],
+        );
 
-            $transaction->update([
-                'gateway' => $data['type'],
-                'external_id' => $result['external_id'],
-                'reference' => $data['reference'],
-            ]);
-
-            return $transaction;
-        });
+        $transaction->update([
+            'gateway' => $data['type'],
+            'reference' => $data['reference'],
+        ]);
 
         return response()->json([
             'wallet' => WalletResource::make($this->wallets->walletFor($user)),
-            'transaction' => WalletTransactionResource::make($transaction),
+            'transaction' => WalletTransactionResource::make($transaction->fresh()),
             'payout_eur' => $payout,
         ], 201);
+    }
+
+    public function pendingWithdrawals(Request $request)
+    {
+        Gate::authorize('viewAny', WalletTransaction::class);
+
+        $query = WalletTransaction::query()
+            ->with('user')
+            ->where('type', 'withdraw')
+            ->latest('id');
+
+        if ($request->filled('status')) {
+            $query->where('status', (string) $request->string('status'));
+        } else {
+            $query->where('status', 'pending');
+        }
+
+        return WalletTransactionResource::collection($query->paginate(50));
+    }
+
+    public function approveWithdrawal(Request $request, WalletTransaction $transaction)
+    {
+        Gate::authorize('manage', $transaction);
+
+        if ($transaction->type !== 'withdraw' || $transaction->status !== 'pending') {
+            throw ValidationException::withMessages([
+                'status' => ['This withdrawal is not pending.'],
+            ]);
+        }
+
+        $settings = PlatformSetting::current();
+        $metadata = $transaction->metadata ?? [];
+        $payout = isset($metadata['payout_eur'])
+            ? (int) $metadata['payout_eur']
+            : (int) floor((int) ($metadata['eur'] ?? 0) * (1 - (float) $settings->payment_fee_percent / 100));
+
+        $result = $this->gateway->process(
+            'withdraw',
+            (string) $transaction->gateway,
+            (string) $transaction->reference,
+            $payout,
+        );
+
+        if (! $result['success']) {
+            throw ValidationException::withMessages([
+                'reference' => [$result['message'] ?? 'O gateway de pagamentos rejeitou o levantamento.'],
+            ]);
+        }
+
+        $approved = $this->wallets->approveWithdrawal($transaction, $request->user(), $result['external_id']);
+
+        return response()->json([
+            'transaction' => WalletTransactionResource::make($approved),
+            'wallet' => WalletResource::make($this->wallets->walletFor($approved->user)),
+        ]);
+    }
+
+    public function rejectWithdrawal(Request $request, WalletTransaction $transaction)
+    {
+        Gate::authorize('manage', $transaction);
+
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $rejected = $this->wallets->rejectWithdrawal(
+            $transaction,
+            $request->user(),
+            $data['reason'] ?? null,
+        );
+
+        return response()->json([
+            'transaction' => WalletTransactionResource::make($rejected),
+            'wallet' => WalletResource::make($this->wallets->walletFor($rejected->user)),
+        ]);
     }
 }

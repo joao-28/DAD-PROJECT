@@ -8,10 +8,12 @@ use App\Http\Requests\StoreGameRequest;
 use App\Http\Resources\GameResource;
 use App\Http\Resources\MoveResource;
 use App\Models\Game;
+use App\Models\RatingHistory;
 use App\Models\User;
 use App\Services\GameSettlementService;
+use App\Services\RankedGameService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
@@ -19,6 +21,7 @@ class GameController extends Controller
 {
     public function __construct(
         private readonly GameSettlementService $settlements,
+        private readonly RankedGameService $rankedGames,
     ) {}
 
     public function index(Request $request)
@@ -26,7 +29,12 @@ class GameController extends Controller
         
         $user = $request->user();
         $query = Game::query()
-            ->with(['whitePlayer', 'blackPlayer', 'winner'])
+            ->with([
+                'whitePlayer',
+                'blackPlayer',
+                'winner',
+                'ratingHistories' => fn ($query) => $query->where('user_id', $user?->id ?? 0),
+            ])
             ->withCount('moves')
             ->latest('id');
 
@@ -56,6 +64,92 @@ class GameController extends Controller
         return GameResource::collection($query->paginate(20));
     }
 
+    public function stats(Request $request)
+    {
+        $user = $request->user();
+
+        $games = Game::query()
+            ->where(function ($query) use ($user): void {
+                $query->where('white_player_id', $user->id)
+                    ->orWhere('black_player_id', $user->id);
+            })
+            ->where('status', 'finished')
+            ->get(['white_player_id', 'black_player_id', 'result', 'time_control']);
+
+        $summary = ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0];
+        $formats = [
+            'blitz' => ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0],
+            'rapid' => ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0],
+            'classical' => ['games' => 0, 'wins' => 0, 'losses' => 0, 'draws' => 0],
+        ];
+
+        foreach ($games as $game) {
+            $isWhite = (int) $game->white_player_id === (int) $user->id;
+            $outcome = match ($game->result) {
+                'draw' => 'draws',
+                'white' => $isWhite ? 'wins' : 'losses',
+                'black' => $isWhite ? 'losses' : 'wins',
+                default => null,
+            };
+
+            if ($outcome === null) {
+                continue;
+            }
+
+            $summary['games']++;
+            $summary[$outcome]++;
+
+            $format = $game->time_control;
+
+            if (isset($formats[$format])) {
+                $formats[$format]['games']++;
+                $formats[$format][$outcome]++;
+            }
+        }
+
+        $summary['win_rate'] = $summary['games'] > 0
+            ? round($summary['wins'] / $summary['games'] * 100, 1)
+            : 0;
+
+        $historyByFormat = RatingHistory::query()
+            ->where('user_id', $user->id)
+            ->orderBy('id')
+            ->get()
+            ->groupBy('format');
+
+        $ratingHistory = collect(User::RATING_FORMATS)
+            ->mapWithKeys(function (string $format) use ($historyByFormat): array {
+                $entries = $historyByFormat->get($format, collect())
+                    ->take(-50)
+                    ->values()
+                    ->map(fn (RatingHistory $entry): array => [
+                        'id' => $entry->id,
+                        'game_id' => $entry->game_id,
+                        'rating_before' => (int) $entry->rating_before,
+                        'rating_after' => (int) $entry->rating_after,
+                        'rating_delta' => (int) $entry->rating_after - (int) $entry->rating_before,
+                        'created_at' => $entry->created_at?->toIso8601String(),
+                    ])
+                    ->all();
+
+                return [$format => $entries];
+            })
+            ->all();
+
+        return response()->json([
+            'data' => [
+                'summary' => $summary,
+                'formats' => $formats,
+                'ratings' => collect(User::RATING_FORMATS)
+                    ->mapWithKeys(fn (string $format): array => [
+                        $format => $user->ratingForFormat($format),
+                    ])
+                    ->all(),
+                'rating_history' => $ratingHistory,
+            ],
+        ]);
+    }
+
     public function store(StoreGameRequest $request)
     {
         $data = $request->validated();
@@ -71,39 +165,35 @@ class GameController extends Controller
         $isRated = (bool) ($data['is_rated'] ?? false);
         $isTournamentGame = isset($data['tournament_id']);
 
-        $game = DB::transaction(function () use ($data, $user, $opponent, $preferred, $isRated, $isTournamentGame): Game {
-            return Game::query()->create([
-                'white_player_id' => $preferred === 'white' ? $user->id : $opponent->id,
-                'black_player_id' => $preferred === 'white' ? $opponent->id : $user->id,
-                'tournament_id' => $data['tournament_id'] ?? null,
-                'time_control' => $data['time_control'],
-                'status' => 'pending',
-                'is_rated' => $isRated && ! $isTournamentGame,
-                'is_public' => $data['is_public'] ?? true,
-                // Ranked games are free to play: no entry fee and no coin prize.
-                'entry_fee' => 0,
-                'prize' => 0,
-            ]);
-        });
+        $game = $this->rankedGames->create([
+            'white_player_id' => $preferred === 'white' ? $user->id : $opponent->id,
+            'black_player_id' => $preferred === 'white' ? $opponent->id : $user->id,
+            'tournament_id' => $data['tournament_id'] ?? null,
+            'time_control' => $data['time_control'],
+            'status' => 'pending',
+            'is_rated' => $isRated && ! $isTournamentGame,
+            'is_public' => $data['is_public'] ?? true,
+        ]);
 
         return (new GameResource($game->load(['whitePlayer', 'blackPlayer', 'winner'])))
             ->response()
             ->setStatusCode(201);
     }
 
-    public function show(Game $game)
+    public function show(Request $request, Game $game)
     {
         Gate::authorize('view', $game);
 
-        return new GameResource(
-            $game->loadCount('moves')->load([
-                'whitePlayer',
-                'blackPlayer',
-                'winner',
-                'tournament',
-                'moves.player',
-            ]),
-        );
+        $user = $request->user() ?? Auth::guard('sanctum')->user();
+
+        return new GameResource($game->load([
+            'whitePlayer',
+            'blackPlayer',
+            'winner',
+            'tournament',
+            'moves.player',
+            'ratingHistories' => fn ($query) => $query->where('user_id', $user?->id ?? 0),
+        ]));
     }
 
     public function moves(Game $game)

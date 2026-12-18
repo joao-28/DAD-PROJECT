@@ -9,8 +9,10 @@ use App\Http\Resources\TournamentResource;
 use App\Models\PlatformSetting;
 use App\Models\Tournament;
 use App\Models\TournamentParticipant;
+use App\Services\TournamentService;
 use App\Services\WalletService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -21,10 +23,17 @@ class TournamentController extends Controller
         private readonly WalletService $wallets,
     ) {}
 
-    public function index(Request $request)
+    public function index(Request $request, TournamentService $service)
     {
+        $service->finalizeExpiredArenas();
+
+        $userId = $request->user('sanctum')?->id;
+
         $query = Tournament::query()
             ->withCount('participants')
+            ->withExists([
+                'participants as is_registered' => fn ($query) => $query->where('user_id', $userId),
+            ])
             ->orderByDesc('starts_at');
 
         foreach (['status', 'format', 'time_control'] as $filter) {
@@ -36,6 +45,38 @@ class TournamentController extends Controller
         return TournamentResource::collection($query->paginate(20));
     }
 
+    public function start(Tournament $tournament, TournamentService $service)
+    {
+        Gate::authorize('update', $tournament); // admins only
+
+        $service->start($tournament);
+
+        return $this->show($tournament, $service);
+    }
+
+    public function cancel(Tournament $tournament, TournamentService $service)
+    {
+        Gate::authorize('update', $tournament);
+
+        $service->cancel($tournament);
+
+        return $this->show($tournament, $service);
+    }
+
+    public function pair(Request $request, Tournament $tournament, TournamentService $service)
+    {
+        $service->finalizeExpiredArenas();
+
+        $game = $service->pairArena($tournament, $request->user());
+
+        return response()->json([
+            'data' => [
+                'game_id' => $game?->id,
+                'waiting' => $game === null,
+            ],
+        ]);
+    }
+
     public function store(StoreTournamentRequest $request)
     {
         Gate::authorize('create', Tournament::class);
@@ -45,6 +86,11 @@ class TournamentController extends Controller
         $data['status'] = $data['status'] ?? 'draft';
         $data['prize_pool'] = 0;
 
+        if ($data['format'] === 'arena') {
+            $startsAt = Carbon::parse($data['starts_at']);
+            $data['ends_at'] = $startsAt->copy()->addMinutes((int) $data['duration_minutes']);
+        }
+
         $tournament = Tournament::query()->create($data);
 
         return (new TournamentResource($tournament->load('creator')))
@@ -52,18 +98,34 @@ class TournamentController extends Controller
             ->setStatusCode(201);
     }
 
-    public function show(Tournament $tournament)
+    public function show(Tournament $tournament, TournamentService $service)
     {
-        return new TournamentResource(
-            $tournament->load(['participants.user', 'creator'])->loadCount('participants'),
-        );
+        $service->finalizeExpiredArenas();
+        $tournament->refresh();
+
+        $tournament->load([
+            'participants.user',
+            'creator',
+            'games.whitePlayer',
+            'games.blackPlayer',
+            'games.winner',
+        ])->loadCount('participants');
+
+        return new TournamentResource($tournament);
     }
 
     public function update(UpdateTournamentRequest $request, Tournament $tournament)
     {
         Gate::authorize('update', $tournament);
 
-        $tournament->update($request->validated());
+        $data = $request->validated();
+
+        $tournament->update($data);
+
+        if ($tournament->format === 'arena' && $tournament->status !== 'running' && $tournament->starts_at !== null) {
+            $duration = (int) ($tournament->duration_minutes ?? 60);
+            $tournament->update(['ends_at' => $tournament->starts_at->copy()->addMinutes($duration)]);
+        }
 
         return new TournamentResource($tournament->fresh(['creator'])->loadCount('participants'));
     }
@@ -72,24 +134,43 @@ class TournamentController extends Controller
     {
         Gate::authorize('delete', $tournament);
 
+        $locked = in_array($tournament->status, ['running', 'finished'], true)
+                       || ($tournament->status !== 'cancelled' && $tournament->participants()->exists());
+
+        if ($locked) {
+            throw ValidationException::withMessages([
+                'tournament' => ['Only cancelled or empty tournaments can be deleted.'],
+            ]);
+        }
+
         $tournament->delete();
 
         return response()->noContent();
     }
 
-    public function register(Request $request, Tournament $tournament)
+    public function register(Request $request, Tournament $tournament, TournamentService $service)
     {
         Gate::authorize('register', $tournament);
 
-        $user = $request->user();
+        $service->finalizeExpiredArenas();
+        $tournament->refresh();
 
-        if ($tournament->status !== 'registration') {
+        $user = $request->user();
+        $arenaRunning = $tournament->format === 'arena' && $tournament->status === 'running';
+
+        if ($tournament->status !== 'registration' && ! $arenaRunning) {
             throw ValidationException::withMessages([
                 'tournament' => ['Registration is not open for this tournament.'],
             ]);
         }
 
-        if ($tournament->starts_at !== null && $tournament->starts_at->isPast()) {
+        if ($arenaRunning && ($tournament->ends_at === null || $tournament->ends_at->isPast())) {
+            throw ValidationException::withMessages([
+                'tournament' => ['This arena has already ended.'],
+            ]);
+        }
+
+        if (! $arenaRunning && $tournament->starts_at !== null && $tournament->starts_at->isPast()) {
             throw ValidationException::withMessages([
                 'tournament' => ['This tournament has already started.'],
             ]);

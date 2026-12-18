@@ -1,0 +1,171 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [MainDevelopment, main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API (PHP 8.4)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, pdo_sqlite, sqlite3
+          coverage: none
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ runner.os }}-${{ hashFiles('api/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        working-directory: api
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        working-directory: api
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Check code style
+        working-directory: api
+        run: vendor/bin/pint --test
+
+      - name: Run tests
+        working-directory: api
+        run: php artisan test --compact
+
+  websockets:
+    name: WebSocket server (Node 24)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: websockets/package-lock.json
+
+      - name: Install dependencies
+        working-directory: websockets
+        run: npm ci
+
+      - name: Run tests
+        working-directory: websockets
+        run: npm test
+
+  frontend:
+    name: Frontend (Node 24)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Lint (ESLint)
+        working-directory: frontend
+        run: npx eslint .
+
+      - name: Lint (oxlint)
+        working-directory: frontend
+        run: npx oxlint .
+
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  deploy:
+    name: Deploy to ESTG cluster
+    # Main only, after every check passed. `DEPLOY_ENABLED` and the protected
+    # `production` environment keep it manual even when main moves.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      vars.DEPLOY_ENABLED == 'true'
+    needs: [api, websockets, frontend]
+    runs-on: [self-hosted, dad-deploy]
+    environment: production
+
+    env:
+      REGISTRY: registry-172.22.21.115.sslip.io/dad-group-36
+      VERSION: sha-${{ github.sha }}
+      APP_URL: ${{ vars.APP_URL || 'http://web-dad-group-36-172.22.21.253.sslip.io' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure kubectl
+        run: |
+          mkdir -p "$HOME/.kube"
+          echo "${{ secrets.KUBE_CONFIG_B64 }}" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          kubectl get nodes
+
+      - name: Write Kubernetes secret
+        run: |
+          echo "${{ secrets.K8S_SECRET_YAML_B64 }}" | base64 -d > k8s/01-secret.yaml
+
+      - name: Build and push images
+        run: |
+          for service in api websockets frontend; do
+            case "$service" in
+              api) image=api ;;
+              websockets) image=ws ;;
+              frontend) image=web ;;
+            esac
+
+            docker build -t "$REGISTRY/$image:$VERSION" --platform linux/amd64 "./$service"
+            docker push "$REGISTRY/$image:$VERSION"
+          done
+
+      - name: Apply manifests
+        run: |
+          kubectl apply -f k8s/01-secret.yaml
+          kubectl apply -f k8s/02-pvc.yaml
+          kubectl apply -f k8s/10-api.yaml
+          kubectl apply -f k8s/20-websockets.yaml
+          kubectl apply -f k8s/30-frontend.yaml
+          kubectl apply -f k8s/40-ingress.yaml
+          kubectl apply -f k8s/50-sqlite-backup.yaml
+
+          kubectl -n dad-group-36 set image deploy/dad-api api="$REGISTRY/api:$VERSION"
+          kubectl -n dad-group-36 set image deploy/dad-websockets websockets="$REGISTRY/ws:$VERSION"
+          kubectl -n dad-group-36 set image deploy/dad-frontend frontend="$REGISTRY/web:$VERSION"
+          kubectl -n dad-group-36 set image cronjob/dad-sqlite-backup backup="$REGISTRY/api:$VERSION"
+
+      - name: Wait for the rollouts
+        run: |
+          kubectl -n dad-group-36 rollout status deploy/dad-api --timeout=180s
+          kubectl -n dad-group-36 rollout status deploy/dad-websockets --timeout=180s
+          kubectl -n dad-group-36 rollout status deploy/dad-frontend --timeout=180s
+
+      - name: Smoke test
+        run: curl -fsS "$APP_URL/api/metadata"

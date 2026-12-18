@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'white_player_id',
     'black_player_id',
     'winner_id',
+    'board_theme_id',
     'tournament_id',
     'stage',
     'round_number',
@@ -64,6 +65,11 @@ class Game extends Model
     public function winner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'winner_id');
+    }
+
+    public function boardTheme(): BelongsTo
+    {
+        return $this->belongsTo(BoardTheme::class);
     }
 
     public function tournament(): BelongsTo

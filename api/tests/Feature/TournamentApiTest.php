@@ -3,7 +3,9 @@
 use App\Models\Tournament;
 use App\Models\TournamentParticipant;
 use App\Models\User;
+use App\Services\GameSettlementService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 
 uses(RefreshDatabase::class);
 
@@ -151,4 +153,120 @@ test('leaving a tournament refunds the entry fee', function () {
     expect($player->wallet->fresh()->balance)->toBe(500)
         ->and($tournament->fresh()->prize_pool)->toBe(0)
         ->and(TournamentParticipant::query()->count())->toBe(0);
+});
+
+test('an admin creates an arena tournament with a time window', function () {
+    $admin = User::factory()->admin()->create();
+    $startsAt = now()->addDay()->startOfMinute();
+
+    $response = $this->actingAs($admin, 'sanctum')
+        ->postJson('/api/tournaments', tournamentPayload([
+            'name' => 'Arena Blitz',
+            'format' => 'arena',
+            'duration_minutes' => 60,
+            'starts_at' => $startsAt->toIso8601String(),
+        ]))
+        ->assertCreated()
+        ->assertJsonPath('data.format', 'arena')
+        ->assertJsonPath('data.duration_minutes', 60);
+
+    expect(Carbon::parse($response->json('data.ends_at'))->equalTo($startsAt->copy()->addHour()))
+        ->toBeTrue();
+});
+
+test('arena tournaments require a duration', function () {
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin, 'sanctum')
+        ->postJson('/api/tournaments', tournamentPayload([
+            'format' => 'arena',
+            'duration_minutes' => null,
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('duration_minutes');
+});
+
+test('arena players join while running, pair by score and receive prizes when time runs out', function () {
+    $admin = User::factory()->admin()->create();
+    $players = User::factory()->count(3)->create();
+
+    foreach ($players as $player) {
+        $player->wallet()->create(['balance' => 500]);
+    }
+
+    $tournament = Tournament::factory()->create([
+        'name' => 'Arena Test',
+        'format' => 'arena',
+        'duration_minutes' => 60,
+        'time_control' => 'blitz',
+        'created_by' => $admin->id,
+        'entry_fee' => 100,
+        'max_players' => 8,
+        'status' => 'registration',
+        'starts_at' => now()->addDay(),
+        'ends_at' => now()->addDay()->addHour(),
+        'prize_pool' => 0,
+        'payout_scheme' => [100],
+    ]);
+
+    $this->actingAs($players[0], 'sanctum')
+        ->postJson("/api/tournaments/{$tournament->id}/register")
+        ->assertCreated();
+
+    $this->actingAs($players[1], 'sanctum')
+        ->postJson("/api/tournaments/{$tournament->id}/register")
+        ->assertCreated();
+
+    $this->actingAs($admin, 'sanctum')
+        ->postJson("/api/tournaments/{$tournament->id}/start")
+        ->assertOk()
+        ->assertJsonPath('data.status', 'running');
+
+    // Arena stays open for new players while it is running
+    $this->actingAs($players[2], 'sanctum')
+        ->postJson("/api/tournaments/{$tournament->id}/register")
+        ->assertCreated();
+
+    $paired = $this->actingAs($players[0], 'sanctum')
+        ->postJson("/api/tournaments/{$tournament->id}/pair")
+        ->assertOk()
+        ->assertJsonPath('data.waiting', false);
+
+    $gameId = $paired->json('data.game_id');
+
+    // The opponent receives the same pending game
+    $this->actingAs($players[1], 'sanctum')
+        ->postJson("/api/tournaments/{$tournament->id}/pair")
+        ->assertOk()
+        ->assertJsonPath('data.game_id', $gameId);
+
+    // The third player waits while everyone else is busy
+    $this->actingAs($players[2], 'sanctum')
+        ->postJson("/api/tournaments/{$tournament->id}/pair")
+        ->assertOk()
+        ->assertJsonPath('data.waiting', true)
+        ->assertJsonPath('data.game_id', null);
+
+    $game = $tournament->games()->findOrFail($gameId);
+    $winnerId = $game->white_player_id;
+
+    app(GameSettlementService::class)->finish($game, 'white', 'capture_all');
+
+    $tournament->refresh();
+
+    expect($tournament->games()->where('status', 'finished')->count())->toBe(1)
+        ->and($tournament->participants()->where('user_id', $winnerId)->value('score'))->toBe(2)
+        ->and($tournament->participants()->where('user_id', $winnerId)->value('wins'))->toBe(1);
+
+    $this->travel(61)->minutes();
+
+    $this->getJson("/api/tournaments/{$tournament->id}")
+        ->assertOk()
+        ->assertJsonPath('data.status', 'finished');
+
+    $winnerParticipant = $tournament->participants()->where('user_id', $winnerId)->first();
+
+    expect($winnerParticipant->placement)->toBe(1)
+        ->and($winnerParticipant->prize)->toBe(270)
+        ->and(User::query()->find($winnerId)->wallet->balance)->toBe(500 - 100 + 270);
 });

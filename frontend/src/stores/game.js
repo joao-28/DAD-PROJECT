@@ -178,12 +178,20 @@ export const useGameStore = defineStore('game', () => {
 
   }
 
-  const createGame = async ({ timeControl, preferredColor, isPublic = true }) => {
+  const createGame = async ({
+    timeControl,
+    preferredColor,
+    isPublic = true,
+    privateTable = false,
+    ratingWindow = null,
+  }) => {
     const attempt = operationVersion
     const ack = await emitWithAck('create-game', {
       timeControl,
       preferredColor,
       isPublic,
+      private: privateTable,
+      ratingWindow,
     })
 
     if (attempt !== operationVersion) return null
@@ -196,6 +204,56 @@ export const useGameStore = defineStore('game', () => {
 
     reset()
     activeGameID.value = ack.gameId
+
+    return ack
+  }
+
+  const joinByCode = async (code) => {
+    const ack = await emitWithAck('join-by-code', { code })
+
+    if (!ack.ok) {
+      const messages = {
+        code_not_found: 'Não há nenhuma sala privada com esse código.',
+        invalid_code: 'Escreve um código válido.',
+      }
+
+      lastError.value = {
+        code: ack.error,
+        message: messages[ack.error] ?? 'Não foi possível entrar na sala privada.',
+      }
+
+      return false
+    }
+
+    reset()
+    activeGameID.value = ack.gameId
+    spectating.value = false
+
+    return true
+  }
+
+  const findRankedGame = async (timeControl) => {
+    const ack = await emitWithAck('find-ranked-game', { timeControl })
+
+    if (!ack.ok) {
+      const messages = {
+        login_required: 'O ranked exige uma conta registada.',
+        invalid_time_control: 'Formato ranked inválido.',
+        insufficient_funds: 'Saldo insuficiente para pagar a taxa de entrada ranked.',
+        registration_failed: 'Não foi possível registar a partida ranked. Tenta novamente.',
+      }
+
+      lastError.value = {
+        code: ack.error,
+        message: messages[ack.error] ?? 'Não foi possível entrar na fila ranked.',
+      }
+
+      return null
+    }
+
+    reset()
+    activeGameID.value = ack.gameId
+    spectating.value = false
 
     return ack.gameId
   }
@@ -215,6 +273,16 @@ export const useGameStore = defineStore('game', () => {
       spectating.value = false
 
       return true
+    }
+
+    if (ack.error === 'private_game') {
+      lastError.value = {
+        code: ack.error,
+        message: 'Esta sala é privada. Entra com o código da sala.',
+      }
+      reset()
+
+      return false
     }
 
     // A game that already started cannot be joined as a player: watch it.
@@ -250,7 +318,13 @@ export const useGameStore = defineStore('game', () => {
     if (attempt !== operationVersion) return false
 
     if (!ack.ok) {
-      lastError.value = { code: ack.error, message: 'Não foi possível assistir à partida.' }
+      lastError.value = {
+        code: ack.error,
+        message:
+          ack.error === 'game_not_public'
+            ? 'Esta sala é privada. Entra com o código da sala.'
+            : 'Não foi possível assistir à partida.',
+      }
       reset()
 
       return false
@@ -270,6 +344,9 @@ export const useGameStore = defineStore('game', () => {
 
   const resign = () =>
     emitWithAck('resign', { gameId: activeGameID.value })
+
+  const claimVictory = () =>
+    emitWithAck('claim-victory', { gameId: activeGameID.value })
 
   const offerDraw = () =>
     emitWithAck('offer-draw', { gameId: activeGameID.value })
@@ -297,6 +374,22 @@ export const useGameStore = defineStore('game', () => {
     reset()
   }
 
+  // Called when the page is left through navigation. Players keep their table
+  // on the server so they can resume it from the banner; spectators simply
+  // leave the room and stop receiving updates.
+  const detach = () => {
+    if (
+      spectating.value &&
+      myColor.value === null &&
+      activeGameID.value !== null &&
+      socket.connected
+    ) {
+      socket.emit('leave-game', { gameId: activeGameID.value })
+    }
+
+    reset()
+  }
+
   return {
     game,
     activeGameID,
@@ -313,14 +406,18 @@ export const useGameStore = defineStore('game', () => {
     playerAt,
     init,
     createGame,
+    findRankedGame,
     joinGame,
+    joinByCode,
     spectateGame,
     makeMove,
     resign,
+    claimVictory,
     offerDraw,
     respondDraw,
     cancelGame,
     leaveGame,
+    detach,
     clearError,
     reset,
   }

@@ -1,0 +1,68 @@
+# Nightly consistent copy of the SQLite database stored on the API volume.
+# Old copies are pruned by the `database:backup` command (default: last 7).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: dad-sqlite-backup
+  namespace: dad-group-36
+  labels:
+    app: dad-sqlite-backup
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: dad-sqlite-backup
+        spec:
+          restartPolicy: OnFailure
+          # Same node restriction as the API: the Longhorn volume cannot be
+          # mounted on dei-k3s-agent7-113.
+          affinity:
+            nodeAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                nodeSelectorTerms:
+                  - matchExpressions:
+                      - key: kubernetes.io/hostname
+                        operator: NotIn
+                        values:
+                          - dei-k3s-agent7-113
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 33
+            runAsGroup: 33
+            fsGroup: 33
+          containers:
+            - name: backup
+              image: registry-172.22.21.115.sslip.io/dad-group-36/api:v1.4.0
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+                seccompProfile:
+                  type: RuntimeDefault
+              command: ["php", "artisan", "database:backup", "--keep=7"]
+              envFrom:
+                - secretRef:
+                    name: dad-secrets
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 128Mi
+                limits:
+                  cpu: 250m
+                  memory: 256Mi
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: dad-sqlite

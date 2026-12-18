@@ -37,8 +37,13 @@ php artisan serve
 ```sh
 cd websockets
 npm install
+cp .env.example .env     # Windows: Copy-Item .env.example .env
 npm run dev
 ```
+
+The `.env` tells the server where the Laravel API lives (`API_URL`) so it can
+verify Sanctum tokens during the Socket.IO handshake. Without it the authenticated
+handshake fails and the browser keeps reconnecting.
 
 ### Frontend (Vue.js)
 

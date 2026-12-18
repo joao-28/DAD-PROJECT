@@ -25,7 +25,7 @@ test('a player creates a casual game with the requested color', function () {
     expect(Game::query()->count())->toBe(1);
 });
 
-test('a rated game is free to play and does not charge the wallets', function () {
+test('a rated game charges both players the entry fee and advertises the prize', function () {
     $white = User::factory()->create();
     $black = User::factory()->create();
 
@@ -41,19 +41,20 @@ test('a rated game is free to play and does not charge the wallets', function ()
         ])
         ->assertCreated()
         ->assertJsonPath('data.is_rated', true)
-        ->assertJsonPath('data.entry_fee', 0)
-        ->assertJsonPath('data.prize', 0);
+        ->assertJsonPath('data.is_public', true)
+        ->assertJsonPath('data.entry_fee', 50)
+        ->assertJsonPath('data.prize', 90);
 
-    expect($white->wallet->fresh()->balance)->toBe(500)
-        ->and($black->wallet->fresh()->balance)->toBe(500);
+    expect($white->wallet->fresh()->balance)->toBe(450)
+        ->and($black->wallet->fresh()->balance)->toBe(450);
 });
 
-test('a rated game does not require a wallet balance', function () {
+test('a rated game is rejected when a player cannot pay the entry fee', function () {
     $white = User::factory()->create();
     $black = User::factory()->create();
 
-    $white->wallet()->create(['balance' => 0]);
-    $black->wallet()->create(['balance' => 0]);
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 20]);
 
     $this->actingAs($white, 'sanctum')
         ->postJson('/api/games', [
@@ -61,11 +62,30 @@ test('a rated game does not require a wallet balance', function () {
             'time_control' => 'blitz',
             'is_rated' => true,
         ])
-        ->assertCreated()
-        ->assertJsonPath('data.entry_fee', 0)
-        ->assertJsonPath('data.prize', 0);
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('balance');
 
-    expect(Game::query()->count())->toBe(1);
+    expect(Game::query()->count())->toBe(0)
+        ->and($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(20);
+});
+
+test('a ranked game is always public even when a private table is requested', function () {
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 500]);
+
+    $this->actingAs($white, 'sanctum')
+        ->postJson('/api/games', [
+            'opponent_id' => $black->id,
+            'time_control' => 'rapid',
+            'is_rated' => true,
+            'is_public' => false,
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.is_public', true);
 });
 
 test('a private game is hidden from other players but visible to admins', function () {
@@ -134,7 +154,7 @@ test('resigning ends the game in favour of the opponent', function () {
         ->assertJsonPath('data.winner.id', $black->id);
 });
 
-test('a ranked draw only updates the rating and does not move money', function () {
+test('a ranked draw refunds the entry fee to both players', function () {
     $white = User::factory()->create();
     $black = User::factory()->create();
 
@@ -155,12 +175,19 @@ test('a ranked draw only updates the rating and does not move money', function (
         ->assertOk()
         ->assertJsonPath('data.result', 'draw');
 
-    expect($white->wallet->fresh()->balance)->toBe(500)
-        ->and($black->wallet->fresh()->balance)->toBe(500)
+    expect($white->wallet->fresh()->balance)->toBe(600)
+        ->and($black->wallet->fresh()->balance)->toBe(600)
         ->and($game->fresh()->winner_id)->toBeNull();
+
+    $this->actingAs($white, 'sanctum')
+        ->postJson("/api/games/{$game->id}/actions", ['action' => 'accept_draw'])
+        ->assertUnprocessable();
+
+    expect($white->wallet->fresh()->balance)->toBe(600)
+        ->and($black->wallet->fresh()->balance)->toBe(600);
 });
 
-test('a ranked win does not pay a coin prize', function () {
+test('a ranked win pays the prize to the winner only', function () {
     $white = User::factory()->create();
     $black = User::factory()->create();
 
@@ -182,5 +209,29 @@ test('a ranked win does not pay a coin prize', function () {
         ->assertJsonPath('data.winner.id', $black->id);
 
     expect($white->wallet->fresh()->balance)->toBe(500)
-        ->and($black->wallet->fresh()->balance)->toBe(500);
+        ->and($black->wallet->fresh()->balance)->toBe(700);
+});
+
+test('aborting a ranked game refunds both entry fees', function () {
+    $white = User::factory()->create();
+    $black = User::factory()->create();
+
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 500]);
+
+    $game = Game::factory()->rated()->create([
+        'white_player_id' => $white->id,
+        'black_player_id' => $black->id,
+        'status' => 'pending',
+        'entry_fee' => 100,
+        'prize' => 200,
+    ]);
+
+    $this->actingAs($white, 'sanctum')
+        ->postJson("/api/games/{$game->id}/actions", ['action' => 'abort'])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'aborted');
+
+    expect($white->wallet->fresh()->balance)->toBe(600)
+        ->and($black->wallet->fresh()->balance)->toBe(600);
 });

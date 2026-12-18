@@ -79,11 +79,15 @@ kubectl apply -f k8s/10-api.yaml
 kubectl apply -f k8s/20-websockets.yaml
 kubectl apply -f k8s/30-frontend.yaml
 kubectl apply -f k8s/40-ingress.yaml
+kubectl apply -f k8s/50-sqlite-backup.yaml
 if ($LASTEXITCODE -ne 0) { Fail 'kubectl apply failed.' }
 
 foreach ($image in $images) {
     kubectl -n dad-group-36 set image "deploy/$($image.Deployment)" "$($image.Container)=$Registry/$($image.Name):$Version" | Out-Null
 }
+
+# Keep the nightly backup CronJob on the same application image.
+kubectl -n dad-group-36 set image 'cronjob/dad-sqlite-backup' "backup=$Registry/api:$Version" | Out-Null
 
 Write-Step 'Waiting for the rollouts'
 foreach ($image in $images) {
