@@ -26,6 +26,7 @@ class GameController extends Controller
 
     public function index(Request $request)
     {
+
         $user = $request->user();
         $query = Game::query()
             ->with([
@@ -185,7 +186,7 @@ class GameController extends Controller
 
         $user = $request->user() ?? Auth::guard('sanctum')->user();
 
-        return new GameResource($game->load([
+        return new GameResource($game->loadCount('moves')->load([
             'whitePlayer',
             'blackPlayer',
             'winner',

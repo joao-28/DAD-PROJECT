@@ -30,6 +30,7 @@ class GameResource extends JsonResource
             'tournament' => $this->whenLoaded('tournament', fn () => $this->tournament !== null ? TournamentResource::make($this->tournament) : null),
             'moves' => MoveResource::collection($this->whenLoaded('moves')),
             'moves_count' => $this->whenCounted('moves'),
+            'history_available' => $this->history_saved_at !== null,
             'rating_delta' => $this->whenLoaded('ratingHistories', function () {
                 $history = $this->ratingHistories->first();
 

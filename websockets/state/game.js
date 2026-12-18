@@ -215,10 +215,10 @@ export const createGame = ({
               : "black"
 
     const normalizedTimeControl = normalizeTimeControl(timeControl)
-    const normalizedWindow = Number.isFinite(Number(ratingWindow))
+    const normalizedWindow = ratingWindow !== null &&ratingWindow !== undefined &&
+    String(ratingWindow).trim() !== "" &&  Number.isFinite(Number(ratingWindow))
         ? Math.max(0, Number(ratingWindow))
         : null
-
     const game = {
         id: currentGameID,
         dbGameID: null,
@@ -955,6 +955,8 @@ export const tickClocks = () => {
 export const serializeGame = (game) => {
     return {
         id: game.id,
+        dbGameID: game.dbGameID ?? null,
+        settled: Boolean(game.settled),
         status: game.status,
         timeControl: game.timeControl,
         isPublic: game.isPublic,

@@ -58,9 +58,7 @@ const links = computed(() => {
     { label: 'Ranking', to: '/ranking', icon: Trophy },
   ]
 
-  if (authStore.isLoggedIn) {
-    items.push({ label: 'Histórico', to: '/history', icon: History })
-  }
+
 
   return items
 })

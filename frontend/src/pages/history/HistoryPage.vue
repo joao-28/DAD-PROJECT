@@ -1,7 +1,7 @@
 <script setup>
-import { computed, inject, onMounted, ref } from 'vue'
-import { RouterLink } from 'vue-router'
-import axios from 'axios'
+import { computed, inject, onUnmounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { fetchMyGames } from '@/lib/matchHistory'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -16,13 +16,33 @@ import { Button } from '@/components/ui/button'
 import { useAuthStore } from '@/stores/auth'
 import { timeControlLabel } from '@/stores/game'
 
-const apiBaseURL = inject('apiBaseURL')
+const apiBaseURL = inject('apiBaseURL', '/api')
 const authStore = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 
 const games = ref([])
 const loading = ref(false)
 const error = ref(null)
 const filter = ref('all')
+const lastPage = ref(1)
+let requestVersion = 0
+let controller = null
+
+const page = computed(() => {
+  const value = Number(route.query.page ?? 1)
+  return Number.isSafeInteger(value) && value > 0 ? value : 1
+})
+
+const goToPage = (value) => {
+  const target = Math.max(1, Math.min(lastPage.value, value))
+  if (target === page.value) return
+
+  return router.push({
+    name: 'history',
+    query: { ...route.query, page: target },
+  })
+}
 
 const filters = [
   { id: 'all', label: 'Todas' },
@@ -34,21 +54,40 @@ const filters = [
 const myID = computed(() => String(authStore.currentUser?.id ?? ''))
 
 const load = async () => {
+  const version = ++requestVersion
+  controller?.abort()
+  games.value = []
+  lastPage.value = 1
+  error.value = null
+  loading.value = false
+
   if (!authStore.isLoggedIn) return
 
+  const request = new AbortController()
+  controller = request
   loading.value = true
-  error.value = null
 
   try {
-    const response = await axios.get(`${apiBaseURL}/games`, {
-      params: { mine: 1, status: 'finished' },
-    })
+    const result = await fetchMyGames(apiBaseURL, page.value, request.signal)
+    if (version !== requestVersion) return
 
-    games.value = response.data.data ?? []
-  } catch {
-    error.value = 'Não foi possível carregar o histórico.'
+    lastPage.value = Math.max(1, Number(result.lastPage) || 1)
+
+    if (page.value > lastPage.value) {
+      await goToPage(lastPage.value)
+      return
+    }
+
+    games.value = result.games
+  } catch (failure) {
+    if (version !== requestVersion || request.signal.aborted) return
+
+    error.value =
+      failure.response?.status === 401
+        ? 'A sessão expirou. Inicia sessão novamente.'
+        : 'Não foi possível carregar o histórico.'
   } finally {
-    loading.value = false
+    if (version === requestVersion) loading.value = false
   }
 }
 
@@ -158,7 +197,16 @@ const reasonLabel = (reason) => {
   return labels[reason] ?? null
 }
 
-onMounted(load)
+watch(
+  [page, () => authStore.currentUser?.id, () => authStore.isLoggedIn],
+  load,
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  requestVersion++
+  controller?.abort()
+})
 </script>
 
 <template>
@@ -348,16 +396,45 @@ onMounted(load)
                 {{ outcome(game).label }}
               </span>
 
-              <Button as-child variant="outline" size="sm" class="border-foreground">
+              <Button v-if="game.history_available === true" as-child variant="outline" size="sm" class="border-foreground">
                 <RouterLink :to="`/history/${game.id}`">
                   Rever
                   <ChevronRight class="size-4" />
                 </RouterLink>
               </Button>
+              <span v-else class="text-xs text-muted-foreground">
+                Sem histórico completo
+              </span>
             </div>
           </div>
         </li>
-      </ul>
+       </ul>
     </template>
+
+    <nav
+      v-if="authStore.isLoggedIn && !loading && !error && lastPage > 1"
+      aria-label="Páginas do histórico"
+      class="mt-6 flex items-center justify-between gap-3"
+    >
+      <Button
+        variant="outline"
+        :disabled="page <= 1"
+        @click="goToPage(page - 1)"
+      >
+        Anterior
+      </Button>
+
+      <span class="text-sm text-muted-foreground">
+        Página {{ page }} de {{ lastPage }}
+      </span>
+
+      <Button
+        variant="outline"
+        :disabled="page >= lastPage"
+        @click="goToPage(page + 1)"
+      >
+        Seguinte
+      </Button>
+    </nav>
   </div>
 </template>

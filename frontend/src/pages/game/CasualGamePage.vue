@@ -361,37 +361,40 @@ const reviewFromResult = () => {
   reviewing.value = true
 }
 
-const loadRatingDelta = (gameID) => {
+const loadRatingDelta = (databaseID, isCurrent) => {
   if (ratingTimer !== null) clearTimeout(ratingTimer)
 
   let attempts = 0
 
   const attempt = async () => {
-    if (
-      !game.value ||
-      Number(game.value.id) !== Number(gameID) ||
-      game.value.status !== 'finished'
-    ) {
-      return
-    }
+    ratingTimer = null
+
+    if (!isCurrent()) return
 
     try {
-      const response = await axios.get(`${apiBaseURL}/games/${gameID}`)
+      const response = await axios.get(`${apiBaseURL}/games/${databaseID}`)
+
+      if (!isCurrent()) return
+
       const data = response.data.data ?? response.data
       const delta = data?.rating_delta
 
-      if (delta !== null && delta !== undefined) {
-        ratingDelta.value = Number(delta)
-
+      if (
+        Number(data?.id) === Number(databaseID) &&
+        data?.status === 'finished' &&
+        typeof delta === 'number' &&
+        Number.isFinite(delta)
+      ) {
+        ratingDelta.value = delta
         return
       }
     } catch {
-      // A partida pode ainda estar a ser liquidada no servidor.
+      // Voltar a tentar se houver uma falha temporária.
     }
 
     attempts += 1
 
-    if (attempts < 4) {
+    if (isCurrent() && attempts < 4) {
       ratingTimer = setTimeout(attempt, 800)
     }
   }
@@ -616,23 +619,64 @@ watch(
 // Ranked games change the player's Elo on the server. Refresh the cached user
 // so the header and the ranking page show the new value.
 watch(
-  () => gameStore.isFinished,
-  async (finished) => {
-    if (!finished) return
+  [
+    () => game.value?.id,
+    () => game.value?.dbGameID,
+    () => game.value?.status,
+    () => game.value?.settled,
+    () => authStore.currentUser?.id,
+    () => authStore.isLoggedIn,
+    () => isRanked.value,
+    () => myColor.value,
+  ],
+  async ([liveID, databaseID, status, settled, userID], previous, onCleanup) => {
+    ratingDelta.value = null
+    let active = true
 
-    if (isRanked.value && isPlayer.value && authStore.isLoggedIn && game.value?.id) {
-      loadRatingDelta(game.value.id)
+    onCleanup(() => {
+      active = false
+
+      if (ratingTimer !== null) {
+        clearTimeout(ratingTimer)
+        ratingTimer = null
+      }
+    })
+
+    if (
+      status !== 'finished' ||
+      settled !== true ||
+      !isRanked.value ||
+      !isPlayer.value ||
+      !authStore.isLoggedIn ||
+      !/^[1-9]\d*$/.test(String(databaseID ?? ''))
+    ) {
+      return
     }
 
-    if (!isRanked.value || !authStore.isLoggedIn) return
+    const isCurrent = () =>
+      active &&
+      Number(game.value?.id) === Number(liveID) &&
+      Number(game.value?.dbGameID) === Number(databaseID) &&
+      game.value?.status === 'finished' &&
+      game.value?.settled === true &&
+      isRanked.value &&
+      isPlayer.value &&
+      authStore.isLoggedIn &&
+      String(authStore.currentUser?.id) === String(userID)
+
+    loadRatingDelta(databaseID, isCurrent)
 
     try {
       const response = await apiStore.getAuthUser()
-      authStore.currentUser = response.data.data ?? response.data
+
+      if (isCurrent()) {
+        authStore.currentUser = response.data.data ?? response.data
+      }
     } catch {
-      // The result is already settled; a stale display is not fatal.
+      // Manter o perfil atual se a atualização falhar.
     }
   },
+  { immediate: true },
 )
 </script>
 
