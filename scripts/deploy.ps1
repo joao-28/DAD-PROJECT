@@ -117,7 +117,7 @@ Write-Host @"
 
 Deployment finished.
   App:      $baseUrl
-  Login:    test@example.com / password
+  Login:    test@example.com / admin
   Metadata: $baseUrl/api/metadata
   Echo:     $baseUrl/about
 "@ -ForegroundColor Green

@@ -1,6 +1,6 @@
 Here are two (plus the standard test account) from your seeded api/database/database.sqlite:
 #	Email	Password
-11	test@example.com	password
+11	test@example.com	admin
 1	ana.silva@example.com	password
 2	bruno.costa@example.com	password
     carla.ferreira@example.com password

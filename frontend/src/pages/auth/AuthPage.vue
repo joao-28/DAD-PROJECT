@@ -15,7 +15,7 @@ const isLogin = computed(() => route.name === 'login')
 
 const loginForm = ref({
   email: 'test@example.com',
-  password: 'password',
+  password: 'admin',
 })
 
 const registerForm = ref({

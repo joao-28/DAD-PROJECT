@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -37,12 +38,19 @@ class DatabaseSeeder extends Seeder
         foreach ($users as $user) {
             User::firstOrCreate(
                 ['email' => $user['email']],
-                ['name' => $user['name'], 'password' => 'password', 'role' => $user['role']],
+                [
+                    'name' => $user['name'],
+                    'password' => $user['role'] === 'admin' ? 'admin' : 'password',
+                    'role' => $user['role'],
+                ],
             );
         }
 
         // Keep the demo account usable as the platform administrator on existing volumes.
-        User::where('email', 'test@example.com')->update(['role' => 'admin']);
+        User::where('email', 'test@example.com')->update([
+            'role' => 'admin',
+            'password' => Hash::make('admin'),
+        ]);
 
         $this->call(DomainSeeder::class);
         $this->call(DemoActivitySeeder::class);

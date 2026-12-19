@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
@@ -120,5 +121,9 @@ test('platform settings expose the currency defaults', function () {
 test('the database seeder creates an administrator account', function () {
     $this->seed();
 
-    expect(User::where('email', 'test@example.com')->value('role'))->toBe('admin');
+    $admin = User::where('email', 'test@example.com')->first();
+
+    expect($admin)->not->toBeNull()
+        ->and($admin->role)->toBe('admin')
+        ->and(Hash::check('admin', $admin->password))->toBeTrue();
 });

@@ -85,6 +85,6 @@ verification steps.
 - The API uses SQLite (`api/database/database.sqlite`); no external database server is required.
 - `.env`, `vendor/`, `node_modules/` and `*.sqlite*` are git-ignored, so a fresh clone needs the steps above.
 - Default seeded users are defined explicitly in `api/database/seeders/DatabaseSeeder.php`
-  (`test@example.com` plus 10 demo users, all with password `password`). The seeder is
+  (`test@example.com` with password `admin` plus 10 demo users with password `password`). The seeder is
   idempotent (`firstOrCreate`) and needs no factories, so it also runs in the production
   image, which is built with `composer install --no-dev`.

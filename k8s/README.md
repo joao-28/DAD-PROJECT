@@ -195,7 +195,7 @@ file lives inside the container filesystem.
 
 Default credentials:
 
-- `test@example.com` / `password`
+- `test@example.com` / `admin`
 - 10 additional demo players, all with password `password`.
 
 Manual seed (safe to repeat):
@@ -230,7 +230,7 @@ kubectl -n dad-group-36 logs deploy/dad-websockets --tail=100
 From the browser (VPN or school network):
 
 1. Open `http://web-dad-group-36-172.22.21.253.sslip.io/`.
-2. Log in with `test@example.com` / `password` (R1).
+2. Log in with `test@example.com` / `admin` (R1).
 3. Open `http://web-dad-group-36-172.22.21.253.sslip.io/about` and send an
    echo message (R2/R3).
 
@@ -241,7 +241,7 @@ curl http://web-dad-group-36-172.22.21.253.sslip.io/api/metadata
 curl -X POST http://web-dad-group-36-172.22.21.253.sslip.io/api/login \
   -H "Content-Type: application/json" \
   -H "Accept: application/json" \
-  -d '{"email":"test@example.com","password":"password"}'
+  -d '{"email":"test@example.com","password":"admin"}'
 ```
 
 ## 8. Redeploying a new version
