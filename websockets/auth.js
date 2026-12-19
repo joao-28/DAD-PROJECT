@@ -33,6 +33,7 @@ export const resolveUserFromToken = async (token) => {
             id: String(user.id),
             name: String(user.name || "Jogador"),
             guest: false,
+            photo_url: typeof user.photo_url === "string" && user.photo_url ? user.photo_url : null,
             ratings: user.ratings ?? null,
         }
     } catch {
@@ -85,5 +86,6 @@ export const resolveSocketIdentity = (socket, payload = {}) => {
         id: `guest-${socket.id}`,
         name: requested || `Convidado-${socket.id.slice(0, 4).toUpperCase()}`,
         guest: true,
+        photo_url: null,
     }
 }

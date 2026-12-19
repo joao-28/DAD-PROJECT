@@ -73,6 +73,7 @@ const accountLinks = computed(() => {
       { label: 'Financeiro', to: '/admin/finance', icon: Wallet },
       { label: 'Definições', to: '/admin/settings', icon: Settings },
       { label: 'Suporte', to: '/admin/support', icon: LifeBuoy },
+      { label: 'Perfil', to: '/profile', icon: User },
     ]
   }
 

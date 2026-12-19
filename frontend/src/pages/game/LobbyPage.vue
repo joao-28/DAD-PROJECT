@@ -56,20 +56,13 @@ const formatOptions = [
   { id: 'classical', label: 'Classical' },
 ]
 
-const GUEST_RATING = 1000
-
 const ratingFormatFor = (id) =>
   ['blitz', 'rapid', 'classical'].includes(id) ? id : 'rapid'
 
 const myRatingFor = (id) => {
   const mine = authStore.currentUser?.ratings?.[ratingFormatFor(id)]?.rating
 
-  if (mine !== null && mine !== undefined) return mine
-
-  // Guests have no persisted Elo, so casual rating windows use a neutral
-  // provisional value. This keeps the filter and the table window meaningful
-  // for them instead of silently accepting every match.
-  return socketStore.isGuest ? GUEST_RATING : null
+  return mine === null || mine === undefined ? null : Number(mine)
 }
 
 const ratingLabel = (game) => {
@@ -80,21 +73,35 @@ const ratingLabel = (game) => {
   return `Rating: ±${game.ratingWindow}`
 }
 
+// Rating-window tables are only visible to authenticated players inside the
+// creator's window. The server already filters the lobby; this keeps the
+// rendered list correct while the user identity refreshes.
+const canSeeWindowedGame = (game) => {
+  if (game.ratingWindow === null || game.ratingWindow === undefined) return true
+  if (socketStore.isGuest) return false
+
+  const mine = myRatingFor(game.timeControl)
+  const creatorRating = Number(game.creatorRating)
+
+  if (mine === null || !Number.isFinite(creatorRating)) return false
+
+  return Math.abs(mine - creatorRating) <= game.ratingWindow
+}
+
 const matchesRatingFilter = (game) => {
   if (filterRating.value !== 'window') return true
   if (game.ratingWindow === null || game.ratingWindow === undefined) return true
-  if (game.creatorRating === null || game.creatorRating === undefined) return true
 
-  const mine = myRatingFor(game.timeControl)
-
-  if (mine === null) return true
-
-  return Math.abs(mine - game.creatorRating) <= game.ratingWindow
+  return canSeeWindowedGame(game)
 }
 
 const openGames = computed(() =>
   socketStore.lobby.filter((game) => {
     if (game.status === 'finished' || game.mode === 'ranked' || game.private) {
+      return false
+    }
+
+    if (!canSeeWindowedGame(game)) {
       return false
     }
 
@@ -108,6 +115,9 @@ const openGames = computed(() =>
 
 const creatorName = (game) =>
   game.players.white?.name ?? game.players.black?.name ?? '—'
+
+const creatorPhoto = (game) =>
+  game.players?.white?.photo_url ?? game.players?.black?.photo_url ?? null
 
 const initials = (name) =>
   String(name ?? '?')
@@ -140,7 +150,11 @@ const createGame = async () => {
       preferredColor: preferredColor.value,
       privateTable: privateTable.value,
       isPublic: !privateTable.value,
-      ratingWindow: ratingMode.value === 'window' ? ratingWindow.value : null,
+      ratingWindow: socketStore.isGuest
+        ? null
+        : ratingMode.value === 'window'
+          ? ratingWindow.value
+          : null,
     })
 
     if (created === null) {
@@ -318,7 +332,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="mt-5">
+        <div v-if="!socketStore.isGuest" class="mt-5">
           <h3 class="text-sm font-semibold text-muted-foreground">
             Rating do adversário
           </h3>
@@ -369,11 +383,9 @@ onUnmounted(() => {
             </button>
           </div>
 
-          <p
-            v-if="socketStore.isGuest && ratingMode === 'window'"
-            class="mt-2 text-xs text-muted-foreground"
-          >
-            Como convidado usas um rating provisório de {{ GUEST_RATING }}.
+          <p class="mt-2 text-xs text-muted-foreground">
+            Salas com janela de rating só ficam visíveis e acessíveis a jogadores
+            autenticados dentro dessa margem. Convidados não podem usar este filtro.
           </p>
         </div>
 
@@ -489,6 +501,7 @@ onUnmounted(() => {
           </select>
 
           <select
+            v-if="!socketStore.isGuest"
             v-model="filterRating"
             class="rounded-md border border-border bg-background px-3 py-1.5 text-sm"
           >
@@ -511,7 +524,17 @@ onUnmounted(() => {
             class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-background/40"
           >
             <div class="flex min-w-0 items-center gap-3">
-              <span class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary">
+              <img
+                v-if="creatorPhoto(game)"
+                :src="creatorPhoto(game)"
+                alt=""
+                aria-hidden="true"
+                class="size-9 shrink-0 rounded-full border border-[#B9CFA6] object-cover"
+              />
+              <span
+                v-else
+                class="grid size-9 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary"
+              >
                 {{ initials(creatorName(game)) }}
               </span>
               <div class="min-w-0">

@@ -54,9 +54,14 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   const logout = async () => {
-    await apiStore.postLogout()
-    actingAsPlayer.value = false
-    currentUser.value = undefined
+    try {
+      await apiStore.postLogout()
+    } finally {
+      apiStore.clearToken()
+      actingAsPlayer.value = false
+      currentUser.value = undefined
+      themeStore.resetSelections()
+    }
   }
 
   const register = async (payload) => {

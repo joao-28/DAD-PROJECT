@@ -26,7 +26,8 @@ class UpdateProfileRequest extends FormRequest
                 'max:255',
                 Rule::unique('users', 'email')->ignore($this->user()?->id),
             ],
-            'password' => ['sometimes', 'string', 'min:8'],
+            'password' => ['sometimes', 'required', 'string', 'min:8', 'confirmed'],
+            'current_password' => ['required_with:password', 'string'],
             'photo_url' => [
                 'sometimes',
                 'nullable',
@@ -34,6 +35,19 @@ class UpdateProfileRequest extends FormRequest
                 'max:2048',
                 'regex:#^/storage/photos/[A-Za-z0-9._-]+$#',
             ],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'current_password.required_with' => 'Introduz a palavra-passe atual.',
+            'password.required' => 'Introduz a nova palavra-passe.',
+            'password.min' => 'A nova palavra-passe deve ter pelo menos 8 caracteres.',
+            'password.confirmed' => 'A confirmação da nova palavra-passe não coincide.',
         ];
     }
 }

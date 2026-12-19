@@ -14,8 +14,8 @@ const router = useRouter()
 const isLogin = computed(() => route.name === 'login')
 
 const loginForm = ref({
-  email: 'test@example.com',
-  password: 'admin',
+  email: '',
+  password: '',
 })
 
 const registerForm = ref({

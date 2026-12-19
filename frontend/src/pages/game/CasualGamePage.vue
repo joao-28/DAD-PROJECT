@@ -8,7 +8,6 @@ import Board from '@/components/checkers/Board.vue'
 import MatchLayout from '@/components/game/MatchLayout.vue'
 import PlayerBar from '@/components/game/PlayerBar.vue'
 import GameResultDialog from '@/components/game/GameResultDialog.vue'
-import InfoCard from '@/components/home/InfoCard.vue'
 import { timeControlLabel, useGameStore } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
 import { useAuthStore } from '@/stores/auth'
@@ -36,9 +35,25 @@ let clockId = null
 const game = computed(() => gameStore.game)
 const reviewing = ref(false)
 const resignOpen = ref(false)
+const cancelOpen = ref(false)
 const resultDismissed = ref(false)
 const ratingDelta = ref(null)
 let ratingTimer = null
+
+// The server owns the game clocks. Calibrate every incoming state against
+// `serverTime` so client clock skew never turns a fresh clock into `0:00`.
+const serverOffset = ref(0)
+const serverNow = () => now.value + serverOffset.value
+
+watch(
+  () => game.value?.serverTime,
+  (serverTime) => {
+    if (typeof serverTime === 'number' && Number.isFinite(serverTime)) {
+      serverOffset.value = serverTime - Date.now()
+    }
+  },
+  { immediate: true },
+)
 
 watch(
   [() => game.value?.id, () => game.value?.status],
@@ -123,7 +138,7 @@ const remainingFor = (color) => {
     return base
   }
 
-  const elapsed = (now.value - state.turnStartedAt) / 1000
+  const elapsed = (serverNow() - state.turnStartedAt) / 1000
 
   return Math.max(0, base - elapsed)
 }
@@ -405,6 +420,18 @@ const loadRatingDelta = (databaseID, isCurrent) => {
   ratingTimer = setTimeout(attempt, 500)
 }
 
+const abortedMessage = computed(() => {
+  const state = game.value
+
+  if (state?.status !== 'aborted') return ''
+
+  if (state.resultReason === 'first_move_timeout') {
+    return 'Partida anulada: a primeira jogada não foi feita nos 10 segundos iniciais.'
+  }
+
+  return 'Partida anulada.'
+})
+
 const statusMessage = computed(() => {
   const state = game.value
 
@@ -423,6 +450,8 @@ const statusMessage = computed(() => {
   if (state.status === 'playing') {
     return state.turn === myColor.value ? 'A tua vez.' : 'Vez do oponente.'
   }
+
+  if (state.status === 'aborted') return abortedMessage.value
 
   return resultText.value
 })
@@ -450,7 +479,7 @@ const firstMoveSeconds = computed(() => {
     return null
   }
 
-  return Math.max(0, Math.ceil((state.firstMoveDeadline - now.value) / 1000))
+  return Math.max(0, Math.ceil((state.firstMoveDeadline - serverNow()) / 1000))
 })
 
 const turnMessage = computed(() => {
@@ -462,16 +491,22 @@ const turnMessage = computed(() => {
     return isPlayer.value ? 'À espera de um oponente…' : 'À espera de oponente.'
   }
 
+  if (state.status === 'aborted') return abortedMessage.value
+
   if (state.status === 'finished') return resultText.value
 
   if (firstMoveSeconds.value !== null) {
+    const seconds = firstMoveSeconds.value
+
     if (isMyTurn.value) {
-      return `Primeira jogada · ${firstMoveSeconds.value}s`
+      return `Primeira jogada · ${seconds}s para jogar`
     }
 
-    return isPlayer.value
-      ? 'À espera da primeira jogada…'
-      : `Primeira jogada · ${firstMoveSeconds.value}s`
+    if (!isPlayer.value) {
+      return `Primeira jogada · ${seconds}s`
+    }
+
+    return `A aguardar a primeira jogada do oponente · ${seconds}s`
   }
 
   if (gameStore.isSpectator) {
@@ -481,13 +516,32 @@ const turnMessage = computed(() => {
   return state.turn === myColor.value ? 'A tua vez' : 'Vez do oponente'
 })
 
+const statusLabel = computed(() => {
+  const state = game.value
+
+  if (!state) return ''
+
+  if (state.status === 'playing') {
+    if (firstMoveSeconds.value !== null) {
+      return `A decorrer · 1.ª jogada em ${firstMoveSeconds.value}s`
+    }
+
+    return 'A decorrer'
+  }
+
+  if (state.status === 'waiting') return 'À espera'
+  if (state.status === 'aborted') return 'Anulada'
+
+  return 'Terminada'
+})
+
 const moveRows = computed(() => {
   const state = game.value
 
   if (!state) return []
 
   const rows = [
-    { label: 'Estado', value: state.status === 'playing' ? 'A decorrer' : state.status === 'waiting' ? 'À espera' : 'Terminada' },
+    { label: 'Estado', value: statusLabel.value },
     { label: 'Jogadas', value: String(state.moves) },
     { label: 'Tempo', value: timeControlLabel(state.timeControl) },
   ]
@@ -538,7 +592,13 @@ const respondDraw = async (accept) => {
   if (!ack.ok) toast.error('Não foi possível responder ao empate.')
 }
 
-const cancelTable = async () => {
+const cancelTable = () => {
+  cancelOpen.value = true
+}
+
+const confirmCancelTable = async () => {
+  cancelOpen.value = false
+
   const ack = await gameStore.cancelGame()
 
   if (ack.ok) {
@@ -700,6 +760,21 @@ watch(
   </div>
 
   <MatchLayout v-else :title="title" :details="details">
+    <template #summary>
+      <dl class="border-t">
+        <div
+          v-for="row in moveRows"
+          :key="row.label"
+          class="flex justify-between gap-3 border-b py-2.5 text-sm last:border-b-0"
+        >
+          <dt :class="{ 'font-bold': row.bold }">{{ row.label }}</dt>
+          <dd :class="row.bold ? 'font-bold' : 'text-muted-foreground'">
+            {{ row.value }}
+          </dd>
+        </div>
+      </dl>
+    </template>
+
     <template #board>
   <PlayerBar
     :name="playerName(topColor)"
@@ -793,9 +868,14 @@ watch(
       </div>
 
       <div
-        v-else-if="game.status === 'finished'"
+        v-else-if="game.status === 'finished' || game.status === 'aborted'"
         role="status"
-        class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-sm font-semibold text-[#2F4A22]"
+        class="rounded-xl border px-4 py-3.5 text-sm font-semibold"
+        :class="
+          game.status === 'aborted'
+            ? 'border-[#E0C9A0] bg-[#FBF4E6] text-[#6B4E16]'
+            : 'border-[#A9C98A] bg-[#F0F8E8] text-[#2F4A22]'
+        "
       >
         {{ statusMessage }}
       </div>
@@ -843,9 +923,7 @@ watch(
       </p>
     </div>
 
-    <InfoCard title="Partida" :rows="moveRows" />
-
-    <div class="flex flex-wrap gap-3">
+    <template #actions>
       <template v-if="game.status === 'waiting' && isPlayer">
         <Button size="lg" variant="outline" class="border-foreground" @click="cancelTable">
           Cancelar sala
@@ -873,6 +951,7 @@ watch(
           Desistir
         </Button>
       </template>
+
       <Button
         v-if="game.status === 'finished'"
         size="lg"
@@ -883,19 +962,29 @@ watch(
         {{ reviewing ? 'Voltar ao resultado' : 'Rever o jogo' }}
       </Button>
       <Button
-        v-if="game.status === 'finished' || !isPlayer"
+        v-if="game.status === 'finished' || game.status === 'aborted' || !isPlayer"
         size="lg"
         @click="backToLobby"
       >
         Voltar ao lobby
       </Button>
-    </div>
+    </template>
   </MatchLayout>
 
   <ConfirmDialog
     :open="resignOpen"
     @confirm="confirmResign"
     @cancel="resignOpen = false"
+  />
+
+  <ConfirmDialog
+    :open="cancelOpen"
+    title="Cancelar sala?"
+    message="Tens a certeza que queres cancelar esta sala? O oponente deixará de a poder encontrar."
+    confirm-label="Cancelar sala"
+    cancel-label="Manter sala"
+    @confirm="confirmCancelTable"
+    @cancel="cancelOpen = false"
   />
 
   <GameResultDialog

@@ -53,9 +53,9 @@ class GameSettlementService
         });
     }
 
-    public function abort(Game $game): Game
+    public function abort(Game $game, ?string $reason = null): Game
     {
-        return DB::transaction(function () use ($game): Game {
+        return DB::transaction(function () use ($game, $reason): Game {
             $game = Game::query()->lockForUpdate()->findOrFail($game->id);
 
             if (in_array($game->status, ['finished', 'aborted'], true)) {
@@ -65,7 +65,7 @@ class GameSettlementService
             $game->update([
                 'status' => 'aborted',
                 'result' => null,
-                'result_reason' => 'abort',
+                'result_reason' => $reason ?: 'abort',
                 'finished_at' => now(),
             ]);
 
@@ -102,7 +102,7 @@ class GameSettlementService
         if ($game->status === 'aborted' || $game->winner_id === null) {
             if ($entryFee > 0) {
                 $reason = $game->status === 'aborted'
-                    ? 'abort'
+                    ? ($game->result_reason ?: 'abort')
                     : ($game->result_reason ?? 'draw');
 
                 foreach ([$game->white_player_id, $game->black_player_id] as $playerId) {

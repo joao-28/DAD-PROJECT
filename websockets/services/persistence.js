@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+    abortRemoteGame,
     createRemoteGame,
     finishRemoteGame,
     isRegisteredID,
@@ -42,11 +43,9 @@ export const registerRemoteGame = async (game) => {
 }
 
 export const persistFinishedGame = async (game) => {
-    if (
-        game.status !== 'finished' ||
-        game.settled ||
-        game.persisting
-    ) {
+    const ended = game.status === 'finished' || game.status === 'aborted'
+
+    if (!ended || game.settled || game.persisting) {
         return false
     }
 
@@ -64,14 +63,22 @@ export const persistFinishedGame = async (game) => {
     try {
         const gameID = await registerRemoteGame(game)
 
-        await finishRemoteGame({
-            gameID,
-            result: game.result,
-            reason: game.resultReason,
-            startedAt: game.startedAt,
-            finishedAt: game.finishedAt,
-            moves: game.moves,
-        })
+        if (game.status === 'aborted') {
+            await abortRemoteGame({
+                gameID,
+                reason: game.resultReason,
+                finishedAt: game.finishedAt,
+            })
+        } else {
+            await finishRemoteGame({
+                gameID,
+                result: game.result,
+                reason: game.resultReason,
+                startedAt: game.startedAt,
+                finishedAt: game.finishedAt,
+                moves: game.moves,
+            })
+        }
 
         game.settled = true
         game.persistenceError = null

@@ -286,6 +286,8 @@ const gameStatus = computed(() => {
   if (isNetwork.value) {
     const state = props.networkState
 
+    if (state.status === 'aborted') return 'Partida anulada.'
+
     if (state.status === 'waiting') return 'À espera de oponente…'
 
     if (state.status === 'finished') {

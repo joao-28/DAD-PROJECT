@@ -87,7 +87,12 @@ test("guests get a server-generated id and keep only the display name", () => {
         guest: false,
     })
 
-    assert.deepEqual(identity, { id: "guest-xyz789", name: "Rui", guest: true })
+    assert.deepEqual(identity, {
+        id: "guest-xyz789",
+        name: "Rui",
+        guest: true,
+        photo_url: null,
+    })
 })
 
 test('a registered identity comes from the API, not the client payload', async () => {
@@ -95,12 +100,21 @@ test('a registered identity comes from the API, not the client payload', async (
   globalThis.fetch = async (url, options) => {
     assert.equal(url, 'http://api.test/api/users/me')
     assert.equal(options.headers.Authorization, 'Bearer valid-test-token')
-    return new Response(JSON.stringify({ data: { id: 7, name: 'Test User' } }))
+    return new Response(
+      JSON.stringify({
+        data: { id: 7, name: 'Test User', photo_url: 'https://cdn.test/ana.png' },
+      }),
+    )
   }
 
   const result = await authenticateIdentity({ token: 'valid-test-token', id: 99, name: 'Forged' })
 
-  assert.deepEqual(result.identity, { id: '7', name: 'Test User', guest: false })
+  assert.deepEqual(result.identity, {
+    id: '7',
+    name: 'Test User',
+    guest: false,
+    photo_url: 'https://cdn.test/ana.png',
+  })
   assert.equal(result.guestToken, null)
 })
 

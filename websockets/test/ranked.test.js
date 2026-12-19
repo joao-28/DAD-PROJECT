@@ -89,7 +89,7 @@ test("the clock is frozen until the first move is played", () => {
     assert.equal(game.timeLeft.white, 300)
 })
 
-test("an unused first-move window starts the clock at the deadline", () => {
+test("an unused first-move window aborts the game", () => {
     const host = ratedPlayer(920, "Host", "rapid", 1200)
     const guest = ratedPlayer(921, "Guest", "rapid", 1200)
     const game = createGame({
@@ -102,14 +102,35 @@ test("an unused first-move window starts the clock at the deadline", () => {
 
     joinGame(game.id, guest)
 
-    const deadline = Date.now() - 1
-    game.firstMoveDeadline = deadline
+    game.firstMoveDeadline = Date.now() - 1
 
-    const { started } = tickClocks()
+    const { aborted, finished } = tickClocks()
 
-    assert.equal(started.includes(game), true)
+    assert.equal(aborted.includes(game), true)
+    assert.equal(finished.length, 0)
+    assert.equal(game.status, "aborted")
+    assert.equal(game.result, null)
+    assert.equal(game.winner, null)
+    assert.equal(game.resultReason, "first_move_timeout")
     assert.equal(game.firstMoveDeadline, null)
-    assert.equal(game.turnStartedAt, deadline)
+    assert.equal(game.turnStartedAt, null)
+    assert.equal(game.finishedAt !== null, true)
+})
+
+test("serialized games expose the server time for clock synchronisation", () => {
+    const host = ratedPlayer(930, "Host", "blitz", 1200)
+    const game = createGame({
+        user: host,
+        timeControl: "blitz",
+        isPublic: true,
+        preferredColor: "white",
+        rated: true,
+    })
+
+    const state = serializeGame(game)
+
+    assert.equal(typeof state.serverTime, "number")
+    assert.ok(Math.abs(state.serverTime - Date.now()) < 5000)
 })
 
 test("a waiting ranked table is not matched with its own creator", () => {
@@ -284,7 +305,7 @@ test("a casual table with a rating window rejects an opponent far outside it", (
     assert.equal(near.joined, true)
 })
 
-test("guests use a neutral provisional rating for casual windows", () => {
+test("guests cannot create a casual table with a rating window", () => {
     const guestHost = { id: "guest-host", name: "Convidado-Host", guest: true }
     const game = createGame({
         user: guestHost,
@@ -294,18 +315,16 @@ test("guests use a neutral provisional rating for casual windows", () => {
         ratingWindow: 100,
     })
 
+    assert.equal(game.ratingWindow, null)
     assert.equal(game.creatorRating, 1000)
 
+    // Without a window the table is open to registered players of any rating.
     const far = joinGame(game.id, ratedPlayer(801, "Longe", "rapid", 1400))
 
-    assert.equal(far.error, "outside_rating_window")
-
-    const near = joinGame(game.id, ratedPlayer(802, "Perto", "rapid", 1050))
-
-    assert.equal(near.joined, true)
+    assert.equal(far.joined, true)
 })
 
-test("a guest cannot join a casual table far outside its rating window", () => {
+test("guests cannot join or see a casual table with a rating window", () => {
     const game = createGame({
         user: ratedPlayer(810, "Host", "rapid", 1500),
         timeControl: "rapid",
@@ -314,11 +333,27 @@ test("a guest cannot join a casual table far outside its rating window", () => {
         ratingWindow: 100,
     })
 
-    const result = joinGame(game.id, {
+    const guest = {
         id: "guest-near",
         name: "Convidado",
         guest: true,
-    })
+    }
 
-    assert.equal(result.error, "outside_rating_window")
+    assert.equal(joinGame(game.id, guest).error, "login_required")
+    assert.equal(serializeLobby(guest).some((entry) => entry.id === game.id), false)
+    assert.equal(
+        serializeLobby(ratedPlayer(811, "Fora", "rapid", 1800)).some(
+            (entry) => entry.id === game.id,
+        ),
+        false,
+    )
+
+    const near = ratedPlayer(812, "Perto", "rapid", 1550)
+
+    assert.equal(
+        serializeLobby(near).some((entry) => entry.id === game.id),
+        true,
+    )
+    assert.equal(serializeLobby().some((entry) => entry.id === game.id), false)
+    assert.equal(joinGame(game.id, near).joined, true)
 })

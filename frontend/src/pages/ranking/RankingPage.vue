@@ -63,6 +63,7 @@ const loadRankings = async () => {
         const payload = await response.json()
         const rows = (payload.data ?? []).map((row, index) => ({
           name: row.user?.name ?? row.name ?? 'Jogador',
+          photo: row.user?.photo_url ?? null,
           rating: Number(row.rating) || 0,
           games: Number(row.games_played) || 0,
           ratedGames: Number(row.rated_games) || 0,
@@ -221,8 +222,14 @@ onMounted(loadRankings)
               {{ player.rank }}.º
             </span>
 
-            <div class="mt-3 grid size-14 place-items-center rounded-full bg-secondary text-lg font-extrabold text-primary">
-              {{ initials(player.name) }}
+            <div class="mt-3 grid size-14 place-items-center overflow-hidden rounded-full bg-secondary text-lg font-extrabold text-primary">
+              <img
+                v-if="player.photo"
+                :src="player.photo"
+                :alt="`Foto de ${player.name}`"
+                class="size-full object-cover"
+              />
+              <template v-else>{{ initials(player.name) }}</template>
             </div>
 
             <p class="mt-2 max-w-full truncate font-bold">
@@ -272,8 +279,14 @@ onMounted(loadRankings)
 
             <span class="min-w-0">
               <span class="flex items-center gap-2">
-                <span class="hidden size-8 shrink-0 place-items-center rounded-full bg-secondary text-xs font-bold text-primary sm:grid">
-                  {{ initials(player.name) }}
+                <span class="hidden size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-xs font-bold text-primary sm:grid">
+                  <img
+                    v-if="player.photo"
+                    :src="player.photo"
+                    :alt="`Foto de ${player.name}`"
+                    class="size-full object-cover"
+                  />
+                  <template v-else>{{ initials(player.name) }}</template>
                 </span>
                 <span class="truncate text-sm font-semibold">
                   {{ player.name }}

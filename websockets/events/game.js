@@ -1,6 +1,7 @@
 import { getUser } from "../state/connection.js"
 import {
     addChatMessage,
+    canAccessRatingWindow,
     cancelGame,
     chatHistoryFor,
     claimAbandonedGame,
@@ -52,8 +53,12 @@ const leaveGameRooms = (socket, gameID) => {
     socket.leave(spectatorsChatRoom(gameID))
 }
 
+// Every socket receives its own lobby view: rating-window tables are hidden
+// from guests and from registered players outside the allowed range.
 const emitLobby = (io) => {
-    io.emit("games", serializeLobby())
+    for (const client of io.sockets.sockets.values()) {
+        client.emit("games", serializeLobby(getUser(client.id)))
+    }
 }
 
 const emitGame = (io, game) => {
@@ -68,8 +73,27 @@ const fail = (socket, ack, code, message) => {
     }
 }
 
+const isFinishedStatus = (status) =>
+    status === "finished" || status === "aborted"
+
+const joinErrorMessage = (error) => {
+    if (error === "private_game") {
+        return "Esta sala é privada. Entra com o código da sala."
+    }
+
+    if (error === "outside_rating_window") {
+        return "O teu rating está fora da janela de rating desta sala."
+    }
+
+    if (error === "login_required") {
+        return "Esta sala tem restrição de rating e só está disponível para jogadores autenticados dentro da janela."
+    }
+
+    return "Não foi possível entrar na partida."
+}
+
 const settle = async (io, game) => {
-    if (game.status !== 'finished') {
+    if (!isFinishedStatus(game.status)) {
         return
     }
 
@@ -180,7 +204,7 @@ export const handleGameEvents = (io, socket) => {
     })
 
     socket.on("get-games", () => {
-        socket.emit("games", serializeLobby())
+        socket.emit("games", serializeLobby(getUser(socket.id)))
     })
 
     /**
@@ -320,7 +344,12 @@ export const handleGameEvents = (io, socket) => {
             return
         }
 
-        let game = getGames().find((g) => g.dbGameID === matchID && g.status !== "finished")
+        let game = getGames().find(
+            (g) =>
+                g.dbGameID === matchID &&
+                g.status !== "finished" &&
+                g.status !== "aborted",
+        )
 
         if (!game) {
             // First player: open the table and wait
@@ -380,9 +409,7 @@ export const handleGameEvents = (io, socket) => {
                 socket,
                 ack,
                 result.error,
-                result.error === "private_game"
-                    ? "Esta sala é privada. Entra com o código da sala."
-                    : "Não foi possível entrar na partida.",
+                joinErrorMessage(result.error),
             )
 
             return
@@ -454,7 +481,7 @@ export const handleGameEvents = (io, socket) => {
                 result.error,
                 result.error === "code_not_found"
                     ? "Não há nenhuma sala privada com esse código."
-                    : "Código inválido.",
+                    : joinErrorMessage(result.error),
             )
 
             return
@@ -540,6 +567,19 @@ export const handleGameEvents = (io, socket) => {
 
         if (!game.isPublic && colorOfUser(game, user) === null) {
             fail(socket, ack, "game_not_public", "Esta partida é privada.")
+
+            return
+        }
+
+        if (!canAccessRatingWindow(game, user)) {
+            fail(
+                socket,
+                ack,
+                !user || user.guest ? "login_required" : "outside_rating_window",
+                !user || user.guest
+                    ? "Esta partida tem restrição de rating e exige uma conta autenticada dentro da janela."
+                    : "O teu rating está fora da janela de rating desta partida.",
+            )
 
             return
         }
@@ -811,16 +851,20 @@ export const handleGameEvents = (io, socket) => {
  * expired reconnect windows into an abandonment the opponent can claim.
  */
 export const handleClockTick = (io) => {
-    const { started, finished } = tickClocks()
-
-    for (const game of started) {
-        console.log(`[Game] ${game.mode} game ${game.id}: clock started`)
-        emitGame(io, game)
-    }
+    const { aborted, finished } = tickClocks()
 
     for (const game of finished) {
         console.log(
             `[Game] ${game.mode} game ${game.id} timed out: ${game.result} (${game.resultReason})`,
+        )
+
+        emitGame(io, game)
+        settle(io, game)
+    }
+
+    for (const game of aborted) {
+        console.log(
+            `[Game] ${game.mode} game ${game.id} aborted: ${game.resultReason}`,
         )
 
         emitGame(io, game)
@@ -836,12 +880,16 @@ export const handleClockTick = (io) => {
         emitGame(io, game)
     }
 
-    if (finished.length > 0 || abandoned.length > 0) {
+    if (
+        finished.length > 0 ||
+        aborted.length > 0 ||
+        abandoned.length > 0
+    ) {
         emitLobby(io)
     }
 
     for (const game of getGames()) {
-        if (game.status === 'finished' && !game.settled) {
+        if (isFinishedStatus(game.status) && !game.settled) {
             settle(io, game)
         }
     }

@@ -15,6 +15,12 @@ export const timeControlLabel = (id) => {
   return match ? `${match.label} ${match.short === 'Sem tempo' ? '' : match.short}`.trim() : 'Sem tempo'
 }
 
+const restrictionMessages = {
+  login_required:
+    'Esta sala tem restrição de rating e só está disponível para jogadores autenticados dentro da janela.',
+  outside_rating_window: 'O teu rating está fora da janela de rating desta sala.',
+}
+
 export const useGameStore = defineStore('game', () => {
   const socketStore = useSocketStore()
   const socket = socketStore.socket
@@ -197,7 +203,15 @@ export const useGameStore = defineStore('game', () => {
     if (attempt !== operationVersion) return null
 
     if (!ack.ok) {
-      lastError.value = { code: ack.error, message: 'Não foi possível criar a partida.' }
+      const messages = {
+        not_authenticated: 'Entra no lobby antes de criar uma partida.',
+        invalid_payload: 'Não foi possível criar a partida.',
+      }
+
+      lastError.value = {
+        code: ack.error,
+        message: messages[ack.error] ?? 'Não foi possível criar a partida.',
+      }
 
       return null
     }
@@ -215,6 +229,7 @@ export const useGameStore = defineStore('game', () => {
       const messages = {
         code_not_found: 'Não há nenhuma sala privada com esse código.',
         invalid_code: 'Escreve um código válido.',
+        ...restrictionMessages,
       }
 
       lastError.value = {
@@ -285,6 +300,16 @@ export const useGameStore = defineStore('game', () => {
       return false
     }
 
+    if (restrictionMessages[ack.error]) {
+      lastError.value = {
+        code: ack.error,
+        message: restrictionMessages[ack.error],
+      }
+      reset()
+
+      return false
+    }
+
     // A game that already started cannot be joined as a player: watch it.
     const spectatorAck = await emitWithAck('spectate', { gameId: id })
 
@@ -298,7 +323,11 @@ export const useGameStore = defineStore('game', () => {
 
     lastError.value = {
       code: spectatorAck.error ?? ack.error,
-      message: 'Não foi possível entrar na partida.',
+      message:
+        restrictionMessages[spectatorAck.error] ??
+        (spectatorAck.error === 'game_not_public'
+          ? 'Esta partida é privada.'
+          : 'Não foi possível entrar na partida.'),
     }
     reset()
 
@@ -318,12 +347,14 @@ export const useGameStore = defineStore('game', () => {
     if (attempt !== operationVersion) return false
 
     if (!ack.ok) {
+      const messages = {
+        game_not_public: 'Esta sala é privada. Entra com o código da sala.',
+        ...restrictionMessages,
+      }
+
       lastError.value = {
         code: ack.error,
-        message:
-          ack.error === 'game_not_public'
-            ? 'Esta sala é privada. Entra com o código da sala.'
-            : 'Não foi possível assistir à partida.',
+        message: messages[ack.error] ?? 'Não foi possível assistir à partida.',
       }
       reset()
 

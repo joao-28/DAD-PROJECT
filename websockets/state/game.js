@@ -40,8 +40,8 @@ const JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 // the clock only starts counting after that move (or when the grace expires).
 export const FIRST_MOVE_GRACE_SECONDS = 10
 
-// Guests have no persisted Elo. A neutral provisional value still lets casual
-// rating windows apply to them, both when creating and when joining a table.
+// Guests have no persisted Elo. A neutral value keeps serialized creator
+// ratings stable, but guests are never allowed into rating-window tables.
 export const GUEST_RATING = 1000
 
 // In-game chat is kept in memory alongside the live game and capped so a long
@@ -123,6 +123,7 @@ const publicUser = (user) => {
         id: user.id,
         name: user.name,
         guest: Boolean(user.guest),
+        photo_url: user.photo_url ?? null,
     }
 }
 
@@ -136,6 +137,38 @@ const colorOf = (game, user) => {
 }
 
 const isPlayer = (game, user) => colorOf(game, user) !== null
+
+/**
+ * Rated tables are open to every registered player, but a casual table with a
+ * rating window is only visible/joinable/spectatable by registered players
+ * inside that window. Guests never pass a rating-window restriction.
+ */
+export const canAccessRatingWindow = (game, user) => {
+    if (game.ratingWindow === null || game.ratingWindow === undefined) {
+        return true
+    }
+
+    if (isPlayer(game, user)) {
+        return true
+    }
+
+    if (!user || user.guest) {
+        return false
+    }
+
+    const myRating = ratingForUser(user, game.timeControl)
+    const creatorRating = game.creatorRating
+
+    if (
+        myRating === null ||
+        creatorRating === null ||
+        creatorRating === undefined
+    ) {
+        return false
+    }
+
+    return Math.abs(myRating - creatorRating) <= game.ratingWindow
+}
 
 const startClock = (game) => {
     const config = TIME_CONTROLS[game.timeControl]
@@ -215,10 +248,16 @@ export const createGame = ({
               : "black"
 
     const normalizedTimeControl = normalizeTimeControl(timeControl)
-    const normalizedWindow = ratingWindow !== null &&ratingWindow !== undefined &&
-    String(ratingWindow).trim() !== "" &&  Number.isFinite(Number(ratingWindow))
-        ? Math.max(0, Number(ratingWindow))
-        : null
+    const parsedWindow =
+        ratingWindow !== null &&
+        ratingWindow !== undefined &&
+        String(ratingWindow).trim() !== "" &&
+        Number.isFinite(Number(ratingWindow))
+            ? Math.max(0, Number(ratingWindow))
+            : null
+    // Guests cannot restrict a table by rating: rating windows are reserved
+    // for registered players.
+    const normalizedWindow = user?.guest ? null : parsedWindow
     const game = {
         id: currentGameID,
         dbGameID: null,
@@ -479,24 +518,12 @@ export const joinGame = (gameID, user, { allowPrivate = false } = {}) => {
         return { error: "private_game" }
     }
 
-    if (game.status !== "waiting") {
-        return { error: "game_not_joinable" }
+    if (!canAccessRatingWindow(game, user)) {
+        return { error: !user || user.guest ? "login_required" : "outside_rating_window" }
     }
 
-    // A casual table can restrict who joins by rating. Guests use the neutral
-    // provisional rating from ratingForUser, so the window applies to them too.
-    if (!game.rated && game.ratingWindow !== null && game.ratingWindow !== undefined) {
-        const myRating = ratingForUser(user, game.timeControl)
-        const creatorRating = game.creatorRating
-
-        if (
-            myRating !== null &&
-            creatorRating !== null &&
-            creatorRating !== undefined &&
-            Math.abs(myRating - creatorRating) > game.ratingWindow
-        ) {
-            return { error: "outside_rating_window" }
-        }
+    if (game.status !== "waiting") {
+        return { error: "game_not_joinable" }
     }
 
     game.player2 = user
@@ -913,28 +940,40 @@ export const respondDraw = (game, user, accept) => {
 }
 
 /**
+ * The first player has a free first-move window. If it expires without a
+ * move, the game is aborted instead of silently starting the clock.
+ */
+const abortFirstMoveTimeout = (game) => {
+    game.status = "aborted"
+    game.winner = null
+    game.result = null
+    game.resultReason = "first_move_timeout"
+    game.finishedAt = new Date().toISOString()
+    game.turnStartedAt = null
+    game.firstMoveDeadline = null
+}
+
+/**
  * Advances server-side clocks. Called once per second by the WebSocket server.
- * Returns the games whose clock just started and the ones that timed out so the
- * caller can emit updates.
+ * Returns the games whose clock timed out and the games aborted for missing
+ * the first-move window so the caller can emit updates.
  */
 export const tickClocks = () => {
-    const started = []
     const finished = []
+    const aborted = []
     const now = Date.now()
 
     for (const game of games.values()) {
         if (game.status !== "playing" || game.timeLeft === null) continue
 
-        // When the free first-move window ends without a move, the clock starts
-        // from the deadline instead of leaving the game frozen forever.
         if (
             game.firstMoveDeadline !== null &&
             game.firstMoveDeadline !== undefined &&
             now >= game.firstMoveDeadline
         ) {
-            game.turnStartedAt = game.firstMoveDeadline
-            game.firstMoveDeadline = null
-            started.push(game)
+            abortFirstMoveTimeout(game)
+            aborted.push(game)
+            continue
         }
 
         if (game.turnStartedAt === null) continue
@@ -949,7 +988,7 @@ export const tickClocks = () => {
         finished.push(game)
     }
 
-    return { started, finished }
+    return { finished, aborted }
 }
 
 export const serializeGame = (game) => {
@@ -988,6 +1027,7 @@ export const serializeGame = (game) => {
         createdAt: game.createdAt,
         startedAt: game.startedAt,
         finishedAt: game.finishedAt,
+        serverTime: Date.now(),
     }
 }
 
@@ -1015,9 +1055,15 @@ export const serializeLobbyGame = (game) => {
     }
 }
 
-export const serializeLobby = () => {
+export const serializeLobby = (user = null) => {
     return [...games.values()]
-        .filter((game) => game.isPublic && game.status !== "finished")
+        .filter(
+            (game) =>
+                game.isPublic &&
+                game.status !== "finished" &&
+                game.status !== "aborted",
+        )
+        .filter((game) => canAccessRatingWindow(game, user))
         .map(serializeLobbyGame)
         .sort((a, b) => b.id - a.id)
 }

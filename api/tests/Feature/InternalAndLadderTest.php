@@ -164,6 +164,57 @@ test('the internal endpoint settles a rated game exactly once', function () {
         ->and(RatingHistory::query()->count())->toBe(2);
 });
 
+test('the internal endpoint aborts a ranked game and refunds both entry fees', function () {
+    config(['services.internal.token' => 'secret-token']);
+
+    $white = User::factory()->create(['rating_blitz' => 1000]);
+    $black = User::factory()->create(['rating_blitz' => 1000]);
+
+    $white->wallet()->create(['balance' => 500]);
+    $black->wallet()->create(['balance' => 500]);
+
+    $gameID = $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson('/api/internal/games', [
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'time_control' => 'blitz',
+            'is_rated' => true,
+        ])
+        ->assertCreated()
+        ->json('data.id');
+
+    expect($white->wallet->fresh()->balance)->toBe(450)
+        ->and($black->wallet->fresh()->balance)->toBe(450);
+
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson("/api/internal/games/{$gameID}/abort", [
+            'reason' => 'first_move_timeout',
+            'finished_at' => now()->toIso8601String(),
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'aborted')
+        ->assertJsonPath('data.result', null)
+        ->assertJsonPath('data.result_reason', 'first_move_timeout');
+
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500)
+        ->and($white->fresh()->rating_blitz)->toBe(1000)
+        ->and($black->fresh()->rating_blitz)->toBe(1000)
+        ->and(RatingHistory::query()->where('game_id', $gameID)->count())->toBe(0);
+
+    // Retrying the abort must not refund the entry fee twice.
+    $this->withHeader('X-Internal-Token', 'secret-token')
+        ->postJson("/api/internal/games/{$gameID}/abort", [
+            'reason' => 'first_move_timeout',
+        ])
+        ->assertOk()
+        ->assertJsonPath('data.status', 'aborted')
+        ->assertJsonPath('data.result_reason', 'first_move_timeout');
+
+    expect($white->wallet->fresh()->balance)->toBe(500)
+        ->and($black->wallet->fresh()->balance)->toBe(500);
+});
+
 test('the internal endpoint stores websocket moves for replay', function () {
     config(['services.internal.token' => 'secret-token']);
 

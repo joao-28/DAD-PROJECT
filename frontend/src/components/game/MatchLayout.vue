@@ -19,6 +19,14 @@ defineProps({
         <p v-if="details" class="text-sm text-muted-foreground">
           {{ details }}
         </p>
+
+        <div v-if="$slots.summary" class="mt-3">
+          <slot name="summary" />
+        </div>
+
+        <div v-if="$slots.actions" class="mt-4 flex flex-wrap gap-3 border-t pt-4">
+          <slot name="actions" />
+        </div>
       </section>
 
       <slot name="notice" />

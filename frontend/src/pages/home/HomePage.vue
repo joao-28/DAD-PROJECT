@@ -62,6 +62,7 @@ const ranking = computed(() => {
   const rows = topEntries.value.map((entry) => ({
     rank: entry.position,
     name: entry.user.name,
+    photo: entry.user.photo_url ?? null,
     value: String(entry.rating),
     bold: me?.id === entry.user.id,
   }))
@@ -70,12 +71,22 @@ const ranking = computed(() => {
     rows.push({
       rank: myPosition.value.position,
       name: me.name,
+      photo: me.photo_url ?? null,
       value: String(myPosition.value.rating),
       bold: true,
     })
   }
   return rows
 })
+
+const initials = (name) =>
+  String(name ?? '?')
+    .split(/[\s_.-]+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || '?'
 
 const rankCardClass = (rank) => {
   if (rank === 1) return 'border-[#E7D28A] bg-[#FBF4D8] dark:border-amber-400/30 dark:bg-amber-400/10'
@@ -238,6 +249,15 @@ onMounted(async () => {
                 :class="rankBadgeClass(row.rank)"
               >
                 {{ row.rank }}
+              </span>
+              <span class="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-secondary text-[11px] font-bold text-primary">
+                <img
+                  v-if="row.photo"
+                  :src="row.photo"
+                  :alt="`Foto de ${row.name}`"
+                  class="size-full object-cover"
+                />
+                <template v-else>{{ initials(row.name) }}</template>
               </span>
               <span class="min-w-0">
                 <span class="block truncate font-semibold">{{ row.name }}</span>

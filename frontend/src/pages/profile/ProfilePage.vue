@@ -11,7 +11,13 @@ const apiBaseURL = inject('apiBaseURL')
 const authStore = useAuthStore()
 
 const form = reactive({ name: '', email: '' })
+const passwordForm = reactive({
+  current_password: '',
+  password: '',
+  password_confirmation: '',
+})
 const saving = ref(false)
+const changingPassword = ref(false)
 const uploading = ref(false)
 const fileInput = ref(null)
 const previewUrl = ref(null)
@@ -226,6 +232,44 @@ const save = async () => {
     saving.value = false
   }
 }
+
+const changePassword = async () => {
+  if (changingPassword.value) return
+
+  if (passwordForm.password.length < 8) {
+    toast.error('A nova palavra-passe deve ter pelo menos 8 caracteres.')
+
+    return
+  }
+
+  if (passwordForm.password !== passwordForm.password_confirmation) {
+    toast.error('A confirmação da nova palavra-passe não coincide.')
+
+    return
+  }
+
+  changingPassword.value = true
+
+  try {
+    await axios.patch(`${apiBaseURL}/users/me`, {
+      current_password: passwordForm.current_password,
+      password: passwordForm.password,
+      password_confirmation: passwordForm.password_confirmation,
+    })
+
+    passwordForm.current_password = ''
+    passwordForm.password = ''
+    passwordForm.password_confirmation = ''
+    toast.success('Palavra-passe alterada')
+  } catch (exception) {
+    const errors = exception?.response?.data?.errors
+    const first = errors ? Object.values(errors).flat()[0] : null
+
+    toast.error(first ?? 'Não foi possível alterar a palavra-passe')
+  } finally {
+    changingPassword.value = false
+  }
+}
 </script>
 
 <template>
@@ -312,6 +356,56 @@ const save = async () => {
           <div class="sm:col-span-2">
             <Button type="submit" :disabled="saving">
               {{ saving ? 'A guardar…' : 'Guardar alterações' }}
+            </Button>
+          </div>
+        </form>
+      </section>
+
+      <section class="mt-6 rounded-xl border bg-card p-5">
+        <h2 class="text-lg font-bold">Alterar palavra-passe</h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Confirma a palavra-passe atual e escolhe uma nova com pelo menos 8 caracteres.
+        </p>
+
+        <form class="mt-4 grid gap-4 sm:grid-cols-2" @submit.prevent="changePassword">
+          <label class="block sm:col-span-2">
+            <span class="text-sm font-semibold">Palavra-passe atual</span>
+            <input
+              v-model="passwordForm.current_password"
+              type="password"
+              required
+              autocomplete="current-password"
+              class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            />
+          </label>
+
+          <label class="block">
+            <span class="text-sm font-semibold">Nova palavra-passe</span>
+            <input
+              v-model="passwordForm.password"
+              type="password"
+              required
+              minlength="8"
+              autocomplete="new-password"
+              class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            />
+          </label>
+
+          <label class="block">
+            <span class="text-sm font-semibold">Confirmar nova palavra-passe</span>
+            <input
+              v-model="passwordForm.password_confirmation"
+              type="password"
+              required
+              minlength="8"
+              autocomplete="new-password"
+              class="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
+            />
+          </label>
+
+          <div class="sm:col-span-2">
+            <Button type="submit" variant="outline" class="border-foreground" :disabled="changingPassword">
+              {{ changingPassword ? 'A alterar…' : 'Alterar palavra-passe' }}
             </Button>
           </div>
         </form>

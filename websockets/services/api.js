@@ -126,6 +126,24 @@ export const createRemoteGame = async ({
     }
 }
 
+export const abortRemoteGame = async ({
+    gameID,
+    reason,
+    finishedAt,
+}) => {
+    if (!isRegisteredID(gameID)) {
+        throw new Error('The database game ID is missing.')
+    }
+
+    return request(`/internal/games/${gameID}/abort`, {
+        method: 'POST',
+        body: JSON.stringify({
+            reason: reason || null,
+            finished_at: finishedAt || null,
+        }),
+    })
+}
+
 export const finishRemoteGame = async ({
     gameID,
     result,

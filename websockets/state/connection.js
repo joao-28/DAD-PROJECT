@@ -9,6 +9,7 @@ const normalizeUser = (user) => {
         id: String(user.id),
         name: String(user.name || "Convidado"),
         guest: Boolean(user.guest),
+        photo_url: user.photo_url ?? null,
         ratings: user.ratings ?? null,
     }
 }

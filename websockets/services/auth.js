@@ -47,7 +47,12 @@ const registeredIdentity = async (token) => {
     throw authError('authentication_unavailable', 'A API devolveu uma identidade inválida.')
   }
 
-  return { id: String(user.id), name: String(user.name || 'Utilizador'), guest: false }
+  return {
+    id: String(user.id),
+    name: String(user.name || 'Utilizador'),
+    guest: false,
+    photo_url: typeof user.photo_url === 'string' && user.photo_url ? user.photo_url : null,
+  }
 }
 
 const guestIdentity = (guestToken) => {
@@ -74,6 +79,7 @@ const guestIdentity = (guestToken) => {
     id: `guest-${randomUUID()}`,
     name: `Convidado-${randomBytes(2).toString('hex').toUpperCase()}`,
     guest: true,
+    photo_url: null,
   }
   const nextToken = randomBytes(32).toString('hex')
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AbortInternalGameRequest;
 use App\Http\Requests\FinishGameRequest;
 use App\Http\Requests\StoreInternalGameRequest;
 use App\Http\Requests\StoreInternalMoveRequest;
@@ -139,6 +140,45 @@ class InternalGameController extends Controller
                 'winner',
                 'tournament',
                 'moves.player',
+            ]),
+        );
+    }
+
+    public function abort(
+        AbortInternalGameRequest $request,
+        Game $game,
+        GameSettlementService $settlements,
+    ): GameResource {
+        $data = $request->validated();
+
+        $game = DB::transaction(function () use (
+            $game,
+            $data,
+            $settlements,
+        ): Game {
+            $locked = Game::query()
+                ->lockForUpdate()
+                ->findOrFail($game->getKey());
+
+            $alreadyEnded = in_array($locked->status, ['finished', 'aborted'], true);
+
+            $locked = $settlements->abort($locked, $data['reason'] ?? null);
+
+            if (! $alreadyEnded && isset($data['finished_at'])) {
+                $locked->update([
+                    'finished_at' => $data['finished_at'],
+                ]);
+            }
+
+            return $locked;
+        });
+
+        return new GameResource(
+            $game->loadCount('moves')->load([
+                'whitePlayer',
+                'blackPlayer',
+                'winner',
+                'tournament',
             ]),
         );
     }
