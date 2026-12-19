@@ -17,6 +17,7 @@ import GameReplay from '@/components/checkers/GameReplay.vue'
 import MoveHistory from '@/components/checkers/MoveHistory.vue'
 import GameChat from '@/components/game/GameChat.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import { copyText } from '@/lib/clipboard'
 import handshakeIcon from '@/assets/handshake.svg'
 import redFlagIcon from '@/assets/red-flag-waving.svg'
 
@@ -195,13 +196,15 @@ const details = computed(() => {
 const copyCode = async () => {
   if (!game.value?.joinCode) return
 
-  try {
-    await navigator.clipboard.writeText(game.value.joinCode)
+  if (await copyText(game.value.joinCode)) {
     toast.success('Código da sala copiado.')
-  } catch {
+  } else {
     toast.error('Não foi possível copiar o código.')
   }
 }
+
+const isTurn = (color) =>
+  game.value?.status === 'playing' && game.value?.turn === color
 
 const drawOfferIsMine = computed(() => {
   const offer = game.value?.drawOffer
@@ -706,6 +709,7 @@ watch(
     :admin="playerAdmin(topColor)"
     :photo="playerPhoto(topColor)"
     :low="!reviewing && isLowTime(topColor)"
+    :active="!reviewing && isTurn(topColor)"
   />
 
   <GameReplay
@@ -715,7 +719,7 @@ watch(
   />
 
   <template v-else>
-    <div class="mx-auto mb-1 flex max-w-[560px] justify-center">
+    <div class="mx-auto mb-1 mt-2 flex max-w-[560px] justify-center">
       <div
         role="status"
         aria-live="polite"
@@ -752,6 +756,7 @@ watch(
     :admin="playerAdmin(bottomColor)"
     :photo="playerPhoto(bottomColor)"
     :low="!reviewing && isLowTime(bottomColor)"
+    :active="!reviewing && isTurn(bottomColor)"
   />
 </template>
 
@@ -851,15 +856,20 @@ watch(
         <Button
           size="lg"
           variant="outline"
-          class="border-foreground"
+          class="border-foreground hover:border-[#E5C15C] hover:bg-[#FEF3C7] hover:text-[#5C4508] hover:[&_img]:brightness-0"
           :disabled="game.drawOffer !== null && game.drawOffer !== undefined"
           @click="offerDraw"
         >
-          <img :src="handshakeIcon" alt="" aria-hidden="true" class="size-4" />
+          <img :src="handshakeIcon" alt="" aria-hidden="true" class="size-4 transition-[filter]" />
           Propor empate
         </Button>
-        <Button size="lg" variant="outline" class="border-foreground" @click="resign">
-          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4" />
+        <Button
+          size="lg"
+          variant="outline"
+          class="border-foreground hover:border-red-700 hover:bg-red-600 hover:text-white hover:[&_img]:brightness-0 hover:[&_img]:invert"
+          @click="resign"
+        >
+          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4 transition-[filter]" />
           Desistir
         </Button>
       </template>

@@ -169,7 +169,7 @@ onUnmounted(() => {
             <Button
               v-if="secondaryLabel"
               variant="outline"
-              class="flex-1 border-foreground"
+              class="flex-1 border-foreground hover:border-[#4F7A35] hover:bg-[#4F7A35] hover:text-white"
               @click="emit('secondary')"
             >
               {{ secondaryLabel }}

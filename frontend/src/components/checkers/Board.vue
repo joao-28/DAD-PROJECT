@@ -875,7 +875,7 @@ defineExpose({
       Pretas · {{ formatClock('black') }}
     </span>
   </div>
-  <div v-if="showStatus" class="mb-2 flex justify-center">
+  <div v-if="showStatus" class="mb-2 mt-2 flex justify-center">
     <p
       v-if="statusBox"
       class="inline-flex items-center gap-2 rounded-full border px-5 py-2 text-sm font-bold shadow-sm transition-colors"

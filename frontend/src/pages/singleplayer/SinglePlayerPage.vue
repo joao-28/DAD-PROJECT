@@ -507,6 +507,7 @@ watch(
           :guest="!authStore.isLoggedIn"
           :admin="authStore.isAdmin"
           :show-avatar="mode !== 'bot'"
+          :active="!boardRef?.isGameOver && boardRef?.turn === topColor"
         />
         <Board
           :key="boardKey"
@@ -524,6 +525,7 @@ watch(
           :guest="!authStore.isLoggedIn"
           :admin="authStore.isAdmin"
           :photo="authStore.currentUser?.photo_url ?? null"
+          :active="!boardRef?.isGameOver && boardRef?.turn === bottomColor"
         />
       </template>
 
@@ -532,17 +534,21 @@ watch(
       <InfoCard title="Configuração" :rows="matchRows" />
 
       <div class="flex flex-wrap gap-3">
-        <Button variant="outline" class="flex-1" @click="backToSetup">
+        <Button
+          variant="outline"
+          class="flex-1 hover:border-[#4F7A35] hover:bg-[#4F7A35] hover:text-white"
+          @click="backToSetup"
+        >
           Voltar à escolha
         </Button>
         <Button
           v-if="mode === 'bot'"
           variant="outline"
-          class="flex-1 border-foreground"
+          class="flex-1 border-foreground hover:border-red-700 hover:bg-red-600 hover:text-white hover:[&_img]:brightness-0 hover:[&_img]:invert"
           :disabled="boardRef?.isGameOver"
           @click="resignGame"
         >
-          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4" />
+          <img :src="redFlagIcon" alt="" aria-hidden="true" class="size-4 transition-[filter]" />
           Desistir
         </Button>
       </div>

@@ -11,6 +11,7 @@ const props = defineProps({
   guest: { type: Boolean, default: false },
   admin: { type: Boolean, default: false },
   low: { type: Boolean, default: false },
+  active: { type: Boolean, default: false },
   showAvatar: { type: Boolean, default: true },
 })
 
@@ -26,7 +27,10 @@ const isWhite = computed(() => props.color === 'white')
 </script>
 
 <template>
-  <div class="flex items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2 font-semibold shadow-sm">
+  <div
+    class="flex items-center justify-between gap-3 rounded-xl border bg-card px-3 py-2 font-semibold shadow-sm transition-shadow"
+    :class="active ? 'border-[#3F6B28] ring-2 ring-[#4F7A35]' : ''"
+  >
     <span class="flex min-w-0 items-center gap-2">
       <img
         v-if="showAvatar"
