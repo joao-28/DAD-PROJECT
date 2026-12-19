@@ -102,7 +102,16 @@ test('a registered identity comes from the API, not the client payload', async (
     assert.equal(options.headers.Authorization, 'Bearer valid-test-token')
     return new Response(
       JSON.stringify({
-        data: { id: 7, name: 'Test User', photo_url: 'https://cdn.test/ana.png' },
+        data: {
+          id: 7,
+          name: 'Test User',
+          photo_url: 'https://cdn.test/ana.png',
+          ratings: {
+            blitz: { rating: 1540, rating_deviation: 90, is_provisional: false },
+            rapid: { rating: null, rating_deviation: null, is_provisional: false },
+            classical: { rating: 'not-a-number', rating_deviation: 120, is_provisional: true },
+          },
+        },
       }),
     )
   }
@@ -114,6 +123,11 @@ test('a registered identity comes from the API, not the client payload', async (
     name: 'Test User',
     guest: false,
     photo_url: 'https://cdn.test/ana.png',
+    ratings: {
+      blitz: { rating: 1540, rating_deviation: 90, is_provisional: false },
+      rapid: { rating: null, rating_deviation: null, is_provisional: false },
+      classical: { rating: null, rating_deviation: 120, is_provisional: true },
+    },
   })
   assert.equal(result.guestToken, null)
 })

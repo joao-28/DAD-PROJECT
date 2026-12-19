@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'status',
     'placement',
     'prize',
+    'entry_fee_paid',
+    'prize_pool_contribution',
     'registered_at',
 ])]
 class TournamentParticipant extends Model
@@ -35,6 +37,8 @@ class TournamentParticipant extends Model
             'wins' => 'integer',
             'placement' => 'integer',
             'prize' => 'integer',
+            'entry_fee_paid' => 'integer',
+            'prize_pool_contribution' => 'integer',
             'registered_at' => 'datetime',
         ];
     }

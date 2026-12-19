@@ -71,6 +71,10 @@ class GameSettlementService
 
             $this->settleRankedMoney($game);
 
+            if ($game->tournament_id !== null) {
+                $this->tournaments->advance($game->tournament);
+            }
+
             return $game;
         });
     }

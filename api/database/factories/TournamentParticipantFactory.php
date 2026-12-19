@@ -26,6 +26,8 @@ class TournamentParticipantFactory extends Factory
             'status' => 'registered',
             'placement' => null,
             'prize' => 0,
+            'entry_fee_paid' => 0,
+            'prize_pool_contribution' => 0,
             'registered_at' => now(),
         ];
     }

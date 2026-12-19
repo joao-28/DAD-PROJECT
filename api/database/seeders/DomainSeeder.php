@@ -123,7 +123,7 @@ class DomainSeeder extends Seeder
         $open = Tournament::query()->create([
             'name' => 'Rapid Open',
             'description' => 'Open rapid tournament for every rating.',
-            'format' => 'round_robin',
+            'format' => 'single_elimination',
             'time_control' => 'rapid',
             'min_rating' => null,
             'max_rating' => null,
@@ -160,11 +160,33 @@ class DomainSeeder extends Seeder
             $this->registerPlayer($running, $player, $index + 1);
         }
 
-        $first = $players[0];
-        $second = $players[1];
+        $quarterPairs = [[0, 7], [3, 4], [1, 6], [2, 5]];
+        $quarterWinners = [];
 
-        $this->createGame($first, $second, 'white', 'blitz', true, $running, 1, 'quarter_final');
-        $this->createGame($players[2], $players[3], 'white', 'blitz', true, $running, 1, 'quarter_final');
+        foreach ($quarterPairs as [$winnerIndex, $loserIndex]) {
+            $this->createGame(
+                $players[$winnerIndex],
+                $players[$loserIndex],
+                'white',
+                'blitz',
+                true,
+                $running,
+                1,
+                'quarter_final',
+            );
+
+            $quarterWinners[] = $winnerIndex;
+        }
+
+        foreach (array_chunk($quarterWinners, 2) as [$firstIndex, $secondIndex]) {
+            $this->createPendingGame(
+                $running,
+                $players[$firstIndex],
+                $players[$secondIndex],
+                2,
+                'semi_final',
+            );
+        }
 
         Tournament::query()->create([
             'name' => 'Classical Masters',
@@ -276,15 +298,20 @@ class DomainSeeder extends Seeder
 
     private function registerPlayer(Tournament $tournament, User $player, int $seed): void
     {
-        if ($tournament->entry_fee > 0) {
+        $entryFee = (int) $tournament->entry_fee;
+
+        if ($entryFee > 0) {
             $this->wallets->debit(
                 $player,
-                (int) $tournament->entry_fee,
+                $entryFee,
                 'entry_fee',
                 'Tournament entry fee: '.$tournament->name,
                 ['tournament_id' => $tournament->id],
             );
         }
+
+        $rake = (float) PlatformSetting::current()->tournament_rake_percent;
+        $netContribution = (int) floor($entryFee * (100 - $rake) / 100);
 
         TournamentParticipant::query()->create([
             'tournament_id' => $tournament->id,
@@ -292,13 +319,36 @@ class DomainSeeder extends Seeder
             'seed' => $seed,
             'status' => $tournament->status === 'finished' ? 'finished' : 'registered',
             'prize' => 0,
+            'entry_fee_paid' => $entryFee,
+            'prize_pool_contribution' => $netContribution,
             'registered_at' => now()->subDays(3),
         ]);
 
-        $rake = (float) PlatformSetting::current()->tournament_rake_percent;
-        $netContribution = (int) floor((int) $tournament->entry_fee * (100 - $rake) / 100);
-
         $tournament->increment('prize_pool', $netContribution);
+    }
+
+    private function createPendingGame(
+        Tournament $tournament,
+        User $white,
+        User $black,
+        int $round,
+        string $stage,
+    ): Game {
+        return Game::query()->create([
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'winner_id' => null,
+            'tournament_id' => $tournament->id,
+            'stage' => $stage,
+            'round_number' => $round,
+            'time_control' => $tournament->time_control,
+            'status' => 'pending',
+            'result' => null,
+            'is_rated' => true,
+            'is_public' => true,
+            'entry_fee' => 0,
+            'prize' => 0,
+        ]);
     }
 
     /**

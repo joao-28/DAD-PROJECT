@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import {
   Check,
   Gamepad2,
@@ -17,7 +17,6 @@ import { TIME_CONTROLS, useGameStore, timeControlLabel } from '@/stores/game'
 import { useSocketStore } from '@/stores/socket'
 import { useAuthStore } from '@/stores/auth'
 
-const route = useRoute()
 const router = useRouter()
 const socketStore = useSocketStore()
 const gameStore = useGameStore()
@@ -60,9 +59,16 @@ const ratingFormatFor = (id) =>
   ['blitz', 'rapid', 'classical'].includes(id) ? id : 'rapid'
 
 const myRatingFor = (id) => {
-  const mine = authStore.currentUser?.ratings?.[ratingFormatFor(id)]?.rating
+  const format = ratingFormatFor(id)
+  const raw =
+    authStore.currentUser?.ratings?.[format]?.rating ??
+    socketStore.identity?.ratings?.[format]?.rating
 
-  return mine === null || mine === undefined ? null : Number(mine)
+  if (raw === null || raw === undefined || raw === '') return null
+
+  const rating = Number(raw)
+
+  return Number.isFinite(rating) ? rating : null
 }
 
 const ratingLabel = (game) => {
@@ -73,17 +79,33 @@ const ratingLabel = (game) => {
   return `Rating: ±${game.ratingWindow}`
 }
 
+const isMyTable = (game) =>
+  String(game.creatorID ?? '') !== '' &&
+  String(game.creatorID) === String(socketStore.identity?.id ?? '')
+
 // Rating-window tables are only visible to authenticated players inside the
 // creator's window. The server already filters the lobby; this keeps the
 // rendered list correct while the user identity refreshes.
 const canSeeWindowedGame = (game) => {
   if (game.ratingWindow === null || game.ratingWindow === undefined) return true
+  if (isMyTable(game)) return true
   if (socketStore.isGuest) return false
 
   const mine = myRatingFor(game.timeControl)
+
+  if (mine === null) return false
+
+  if (
+    game.creatorRating === null ||
+    game.creatorRating === undefined ||
+    game.creatorRating === ''
+  ) {
+    return false
+  }
+
   const creatorRating = Number(game.creatorRating)
 
-  if (mine === null || !Number.isFinite(creatorRating)) return false
+  if (!Number.isFinite(creatorRating)) return false
 
   return Math.abs(mine - creatorRating) <= game.ratingWindow
 }
@@ -127,8 +149,6 @@ const initials = (name) =>
     .join('')
     .slice(0, 2)
     .toUpperCase() || '?'
-
-const isMyTable = (game) => game.creatorID === socketStore.identity?.id
 
 const actionLabel = (game) => {
   if (isMyTable(game)) return 'Abrir'
@@ -201,11 +221,6 @@ onMounted(async () => {
   socketStore.init()
   gameStore.init()
   socketStore.refreshLobby()
-
-  if (typeof route.query.code === 'string' && route.query.code.length > 0) {
-    joinCode.value = route.query.code.toUpperCase()
-    await enterByCode(joinCode.value)
-  }
 
   createInterval.value = setInterval(refresh, 15000)
 })

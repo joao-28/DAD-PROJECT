@@ -9,6 +9,7 @@ import {
     joinGameByCode,
     makeMove,
     rankedWindowFor,
+    ratingForUser,
     removeWaitingRankedGamesFor,
     revertJoin,
     serializeGame,
@@ -356,4 +357,50 @@ test("guests cannot join or see a casual table with a rating window", () => {
     )
     assert.equal(serializeLobby().some((entry) => entry.id === game.id), false)
     assert.equal(joinGame(game.id, near).joined, true)
+})
+
+test("a missing rating stays unknown instead of being treated as zero", () => {
+    const host = {
+        id: "900",
+        name: "Sem rating",
+        guest: false,
+        ratings: { rapid: { rating: null, is_provisional: false } },
+    }
+
+    assert.equal(ratingForUser(host, "rapid"), null)
+
+    const game = createGame({
+        user: host,
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        ratingWindow: 100,
+    })
+
+    assert.equal(game.creatorRating, null)
+    assert.equal(
+        serializeLobby(ratedPlayer(901, "Perto", "rapid", 50)).some(
+            (entry) => entry.id === game.id,
+        ),
+        false,
+    )
+    assert.equal(
+        serializeLobby(host).some((entry) => entry.id === game.id),
+        true,
+    )
+})
+
+test("an eligible registered player sees a casual rating-window table in the lobby", () => {
+    const game = createGame({
+        user: ratedPlayer(910, "Host", "rapid", 1500),
+        timeControl: "rapid",
+        isPublic: true,
+        preferredColor: "white",
+        ratingWindow: 100,
+    })
+
+    const lobby = serializeLobby(ratedPlayer(911, "Perto", "rapid", 1540))
+
+    assert.equal(lobby.some((entry) => entry.id === game.id), true)
+    assert.equal(lobby.find((entry) => entry.id === game.id).creatorRating, 1500)
 })

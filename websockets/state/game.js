@@ -68,10 +68,13 @@ export const ratingFormatFor = (timeControl) => {
 
 export const ratingForUser = (user, timeControl) => {
     const value = user?.ratings?.[ratingFormatFor(timeControl)]?.rating
-    const rating = Number(value)
 
-    if (Number.isFinite(rating)) {
-        return rating
+    if (value !== null && value !== undefined && value !== "") {
+        const rating = Number(value)
+
+        if (Number.isFinite(rating)) {
+            return rating
+        }
     }
 
     return user?.guest ? GUEST_RATING : null

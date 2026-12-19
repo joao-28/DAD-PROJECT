@@ -25,7 +25,7 @@ class TournamentController extends Controller
 
     public function index(Request $request, TournamentService $service)
     {
-        $service->finalizeExpiredArenas();
+        $service->syncArenas();
 
         $userId = $request->user('sanctum')?->id;
 
@@ -65,7 +65,7 @@ class TournamentController extends Controller
 
     public function pair(Request $request, Tournament $tournament, TournamentService $service)
     {
-        $service->finalizeExpiredArenas();
+        $service->syncArenas();
 
         $game = $service->pairArena($tournament, $request->user());
 
@@ -89,6 +89,9 @@ class TournamentController extends Controller
         if ($data['format'] === 'arena') {
             $startsAt = Carbon::parse($data['starts_at']);
             $data['ends_at'] = $startsAt->copy()->addMinutes((int) $data['duration_minutes']);
+        } else {
+            $data['duration_minutes'] = null;
+            $data['ends_at'] = null;
         }
 
         $tournament = Tournament::query()->create($data);
@@ -100,7 +103,7 @@ class TournamentController extends Controller
 
     public function show(Tournament $tournament, TournamentService $service)
     {
-        $service->finalizeExpiredArenas();
+        $service->syncArenas();
         $tournament->refresh();
 
         $tournament->load([
@@ -119,12 +122,18 @@ class TournamentController extends Controller
         Gate::authorize('update', $tournament);
 
         $data = $request->validated();
+        unset($data['status']);
 
         $tournament->update($data);
+        $tournament->refresh();
 
-        if ($tournament->format === 'arena' && $tournament->status !== 'running' && $tournament->starts_at !== null) {
-            $duration = (int) ($tournament->duration_minutes ?? 60);
-            $tournament->update(['ends_at' => $tournament->starts_at->copy()->addMinutes($duration)]);
+        if ($tournament->format === 'arena') {
+            if (in_array($tournament->status, ['draft', 'registration'], true) && $tournament->starts_at !== null) {
+                $duration = (int) ($tournament->duration_minutes ?? 60);
+                $tournament->update(['ends_at' => $tournament->starts_at->copy()->addMinutes($duration)]);
+            }
+        } else {
+            $tournament->update(['duration_minutes' => null, 'ends_at' => null]);
         }
 
         return new TournamentResource($tournament->fresh(['creator'])->loadCount('participants'));
@@ -152,77 +161,95 @@ class TournamentController extends Controller
     {
         Gate::authorize('register', $tournament);
 
-        $service->finalizeExpiredArenas();
-        $tournament->refresh();
+        $service->syncArenas();
 
         $user = $request->user();
-        $arenaRunning = $tournament->format === 'arena' && $tournament->status === 'running';
+        $rake = (float) PlatformSetting::current()->tournament_rake_percent;
 
-        if ($tournament->status !== 'registration' && ! $arenaRunning) {
-            throw ValidationException::withMessages([
-                'tournament' => ['Registration is not open for this tournament.'],
-            ]);
-        }
+        $participant = DB::transaction(function () use ($tournament, $user, $rake): TournamentParticipant {
+            $locked = Tournament::query()->lockForUpdate()->findOrFail($tournament->id);
+            $arenaRegistration = $locked->format === 'arena' && $locked->status === 'registration';
+            $arenaRunning = $locked->format === 'arena' && $locked->status === 'running';
 
-        if ($arenaRunning && ($tournament->ends_at === null || $tournament->ends_at->isPast())) {
-            throw ValidationException::withMessages([
-                'tournament' => ['This arena has already ended.'],
-            ]);
-        }
+            if ($locked->status !== 'registration' && ! $arenaRunning) {
+                throw ValidationException::withMessages([
+                    'tournament' => ['Registration is not open for this tournament.'],
+                ]);
+            }
 
-        if (! $arenaRunning && $tournament->starts_at !== null && $tournament->starts_at->isPast()) {
-            throw ValidationException::withMessages([
-                'tournament' => ['This tournament has already started.'],
-            ]);
-        }
+            if ($arenaRunning && ($locked->ends_at === null || $locked->ends_at->isPast())) {
+                throw ValidationException::withMessages([
+                    'tournament' => ['This arena has already ended.'],
+                ]);
+            }
 
-        if ($tournament->participants()->count() >= $tournament->max_players) {
-            throw ValidationException::withMessages([
-                'tournament' => ['This tournament is full.'],
-            ]);
-        }
+            if (
+                ! $arenaRegistration
+                && ! $arenaRunning
+                && $locked->starts_at !== null
+                && $locked->starts_at->isPast()
+            ) {
+                throw ValidationException::withMessages([
+                    'tournament' => ['This tournament has already started.'],
+                ]);
+            }
 
-        if ($tournament->min_rating !== null && $user->ratingForFormat((string) $tournament->time_control) < $tournament->min_rating) {
-            throw ValidationException::withMessages([
-                'tournament' => ['Your rating is below the minimum for this tournament.'],
-            ]);
-        }
+            if ($locked->participants()->count() >= $locked->max_players) {
+                throw ValidationException::withMessages([
+                    'tournament' => ['This tournament is full.'],
+                ]);
+            }
 
-        if ($tournament->max_rating !== null && $user->ratingForFormat((string) $tournament->time_control) > $tournament->max_rating) {
-            throw ValidationException::withMessages([
-                'tournament' => ['Your rating is above the maximum for this tournament.'],
-            ]);
-        }
+            $rating = $user->ratingForFormat((string) $locked->time_control);
 
-        if ($tournament->participants()->where('user_id', $user->id)->exists()) {
-            throw ValidationException::withMessages([
-                'tournament' => ['You are already registered for this tournament.'],
-            ]);
-        }
+            if ($locked->min_rating !== null && $rating < $locked->min_rating) {
+                throw ValidationException::withMessages([
+                    'tournament' => ['Your rating is below the minimum for this tournament.'],
+                ]);
+            }
 
-        $participant = DB::transaction(function () use ($tournament, $user): TournamentParticipant {
-            if ($tournament->entry_fee > 0) {
+            if ($locked->max_rating !== null && $rating > $locked->max_rating) {
+                throw ValidationException::withMessages([
+                    'tournament' => ['Your rating is above the maximum for this tournament.'],
+                ]);
+            }
+
+            if ($locked->participants()->where('user_id', $user->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'tournament' => ['You are already registered for this tournament.'],
+                ]);
+            }
+
+            $entryFee = (int) $locked->entry_fee;
+
+            if ($entryFee > 0) {
                 $this->wallets->debit(
                     $user,
-                    (int) $tournament->entry_fee,
+                    $entryFee,
                     'entry_fee',
                     'Tournament entry fee',
-                    ['tournament_id' => $tournament->id],
+                    ['tournament_id' => $locked->id],
                 );
             }
 
-            $participant = $tournament->participants()->create([
+            $contribution = (int) floor($entryFee * (100 - $rake) / 100);
+
+            $participant = $locked->participants()->create([
                 'user_id' => $user->id,
-                'seed' => $tournament->participants()->count() + 1,
+                'seed' => ((int) $locked->participants()->max('seed')) + 1,
                 'status' => 'registered',
                 'prize' => 0,
+                'entry_fee_paid' => $entryFee,
+                'prize_pool_contribution' => $contribution,
                 'registered_at' => now(),
             ]);
 
-            $tournament->increment('prize_pool', $this->netEntryContribution($tournament));
+            $locked->increment('prize_pool', $contribution);
 
             return $participant;
         });
+
+        $service->syncArenas();
 
         return (new TournamentParticipantResource($participant->load(['user', 'tournament'])))
             ->response()
@@ -232,47 +259,42 @@ class TournamentController extends Controller
     public function unregister(Request $request, Tournament $tournament)
     {
         $user = $request->user();
-        $participant = $tournament->participants()->where('user_id', $user->id)->first();
 
-        if ($participant === null) {
-            abort(404, 'You are not registered for this tournament.');
-        }
+        DB::transaction(function () use ($tournament, $user): void {
+            $locked = Tournament::query()->lockForUpdate()->findOrFail($tournament->id);
+            $participant = $locked->participants()->where('user_id', $user->id)->first();
 
-        if ($tournament->status !== 'registration') {
-            throw ValidationException::withMessages([
-                'tournament' => ['You can no longer leave this tournament.'],
-            ]);
-        }
+            if ($participant === null) {
+                abort(404, 'You are not registered for this tournament.');
+            }
 
-        DB::transaction(function () use ($tournament, $participant, $user): void {
-            if ($tournament->entry_fee > 0) {
+            if ($locked->status !== 'registration') {
+                throw ValidationException::withMessages([
+                    'tournament' => ['You can no longer leave this tournament.'],
+                ]);
+            }
+
+            $refund = (int) $participant->entry_fee_paid;
+
+            if ($refund > 0) {
                 $this->wallets->credit(
                     $user,
-                    (int) $tournament->entry_fee,
+                    $refund,
                     'refund',
                     'Tournament entry fee refund',
-                    ['tournament_id' => $tournament->id],
+                    ['tournament_id' => $locked->id],
                 );
             }
 
+            $contribution = (int) $participant->prize_pool_contribution;
+
             $participant->delete();
 
-            $tournament->update([
-                'prize_pool' => max(0, (int) $tournament->prize_pool - $this->netEntryContribution($tournament)),
+            $locked->update([
+                'prize_pool' => max(0, (int) $locked->prize_pool - $contribution),
             ]);
         });
 
         return response()->noContent();
-    }
-
-    /**
-     * The platform keeps the configured rake, so only the remaining amount
-     * reaches the prize pool.
-     */
-    private function netEntryContribution(Tournament $tournament): int
-    {
-        $rake = (float) PlatformSetting::current()->tournament_rake_percent;
-
-        return (int) floor((int) $tournament->entry_fee * (100 - $rake) / 100);
     }
 }

@@ -18,6 +18,7 @@ import { useSocketStore } from '@/stores/socket'
 import axios from 'axios'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { useAuthStore } from '@/stores/auth'
 import { timeControlLabel } from '@/stores/game'
 
@@ -34,6 +35,7 @@ const error = ref(null)
 const saving = ref(false)
 const searching = ref(false)
 const now = ref(Date.now())
+const confirmDialog = ref(null)
 
 let searchTimer = null
 let clockId = null
@@ -369,9 +371,37 @@ const startTournament = async () => {
   }
 }
 
-const cancelTournament = async () => {
-  if (!window.confirm('Cancelar o torneio e devolver as entradas?')) return
+const askCancelTournament = () => {
+  confirmDialog.value = {
+    title: 'Cancelar torneio?',
+    message: 'O torneio será cancelado e as entradas serão devolvidas.',
+    confirmLabel: 'Cancelar torneio',
+    action: 'cancel',
+  }
+}
 
+const askDeleteTournament = () => {
+  confirmDialog.value = {
+    title: 'Eliminar torneio?',
+    message: 'O torneio será eliminado permanentemente. Não é possível anular.',
+    confirmLabel: 'Eliminar',
+    action: 'delete',
+  }
+}
+
+const closeConfirmDialog = () => {
+  confirmDialog.value = null
+}
+
+const confirmDialogAction = async () => {
+  const action = confirmDialog.value?.action
+  confirmDialog.value = null
+
+  if (action === 'cancel') await cancelTournament()
+  if (action === 'delete') await deleteTournament()
+}
+
+const cancelTournament = async () => {
   saving.value = true
 
   try {
@@ -387,8 +417,6 @@ const cancelTournament = async () => {
 }
 
 const deleteTournament = async () => {
-  if (!window.confirm('Eliminar o torneio? Não é possível anular.')) return
-
   saving.value = true
 
   try {
@@ -713,7 +741,7 @@ onUnmounted(() => {
             v-if="['draft', 'registration', 'running'].includes(tournament.status)"
             variant="outline"
             :disabled="saving"
-            @click="cancelTournament"
+            @click="askCancelTournament"
           >
             Cancelar torneio
           </Button>
@@ -722,7 +750,7 @@ onUnmounted(() => {
             variant="outline"
             class="border-red-300 text-red-600"
             :disabled="saving"
-            @click="deleteTournament"
+            @click="askDeleteTournament"
           >
             Eliminar
           </Button>
@@ -947,5 +975,14 @@ onUnmounted(() => {
         </template>
       </section>
     </template>
+
+    <ConfirmDialog
+      :open="confirmDialog !== null"
+      :title="confirmDialog?.title ?? ''"
+      :message="confirmDialog?.message ?? ''"
+      :confirm-label="confirmDialog?.confirmLabel ?? 'Confirmar'"
+      @confirm="confirmDialogAction"
+      @cancel="closeConfirmDialog"
+    />
   </div>
 </template>

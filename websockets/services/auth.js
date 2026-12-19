@@ -7,6 +7,51 @@ let nextCleanup = 0
 
 const authError = (code, message) => Object.assign(new Error(message), { code })
 
+const RATING_FORMATS = ['blitz', 'rapid', 'classical']
+
+const toFiniteNumber = (value) => {
+  if (value === null || value === undefined || value === '') {
+    return null
+  }
+
+  const number = Number(value)
+
+  return Number.isFinite(number) ? number : null
+}
+
+/**
+ * Keeps only the rating fields the WebSocket server trusts when comparing
+ * rating windows. A missing or malformed entry stays null instead of turning
+ * into rating 0.
+ */
+export const normalizeRatings = (ratings) => {
+  if (!ratings || typeof ratings !== 'object' || Array.isArray(ratings)) {
+    return null
+  }
+
+  return Object.fromEntries(
+    RATING_FORMATS.map((format) => {
+      const entry = ratings[format]
+
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return [
+          format,
+          { rating: null, rating_deviation: null, is_provisional: false },
+        ]
+      }
+
+      return [
+        format,
+        {
+          rating: toFiniteNumber(entry.rating),
+          rating_deviation: toFiniteNumber(entry.rating_deviation),
+          is_provisional: Boolean(entry.is_provisional),
+        },
+      ]
+    }),
+  )
+}
+
 const registeredIdentity = async (token) => {
   if (!config.apiUrl) {
     throw authError('authentication_unavailable', 'O servidor de jogo não tem API_URL configurado.')
@@ -52,6 +97,7 @@ const registeredIdentity = async (token) => {
     name: String(user.name || 'Utilizador'),
     guest: false,
     photo_url: typeof user.photo_url === 'string' && user.photo_url ? user.photo_url : null,
+    ratings: normalizeRatings(user.ratings),
   }
 }
 

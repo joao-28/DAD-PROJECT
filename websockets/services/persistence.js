@@ -3,6 +3,7 @@ import {
     abortRemoteGame,
     createRemoteGame,
     finishRemoteGame,
+    getRemoteGame,
     isRegisteredID,
 } from './api.js'
 
@@ -59,9 +60,10 @@ export const persistFinishedGame = async (game) => {
     }
 
     game.persisting = true
+    let gameID = null
 
     try {
-        const gameID = await registerRemoteGame(game)
+        gameID = await registerRemoteGame(game)
 
         if (game.status === 'aborted') {
             await abortRemoteGame({
@@ -86,6 +88,14 @@ export const persistFinishedGame = async (game) => {
 
         return true
     } catch (error) {
+        if (error?.status === 409) {
+            const reconciled = await reconcileFinishedGame(game, gameID ?? game.dbGameID)
+
+            if (reconciled) {
+                return true
+            }
+        }
+
         game.persistenceAttempts =
             (game.persistenceAttempts ?? 0) + 1
 
@@ -107,4 +117,45 @@ export const persistFinishedGame = async (game) => {
     } finally {
         game.persisting = false
     }
+}
+
+/**
+ * A 409 means Laravel already closed the row (for example the tournament
+ * aborted the pending game first). Retrying the same payload forever can
+ * never succeed, so adopt the authoritative row and mark it terminal.
+ */
+const reconcileFinishedGame = async (game, gameID) => {
+    const remote = isRegisteredID(gameID) ? await getRemoteGame(gameID) : null
+    const remoteStatus = remote?.status
+
+    if (remoteStatus !== 'finished' && remoteStatus !== 'aborted') {
+        return false
+    }
+
+    game.status = remoteStatus
+    game.result = remoteStatus === 'aborted' ? null : (remote.result ?? null)
+    game.resultReason = remote.result_reason ?? game.resultReason ?? null
+    game.finishedAt = remote.finished_at ?? game.finishedAt ?? null
+
+    if (remoteStatus === 'finished') {
+        const whiteID = String(remote.white_player?.id ?? '')
+        const blackID = String(remote.black_player?.id ?? '')
+
+        if (game.result === 'white' && whiteID) {
+            game.winner = 'white'
+        } else if (game.result === 'black' && blackID) {
+            game.winner = 'black'
+        } else if (game.result === 'draw') {
+            game.winner = null
+        }
+    } else {
+        game.winner = null
+    }
+
+    game.settled = true
+    game.persistenceError = null
+    game.persistenceAttempts = 0
+    game.nextPersistenceAttemptAt = 0
+
+    return true
 }

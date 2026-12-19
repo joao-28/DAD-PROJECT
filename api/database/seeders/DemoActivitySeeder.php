@@ -807,6 +807,8 @@ class DemoActivitySeeder extends Seeder
                             'seed' => $index + 1,
                             'status' => 'cancelled',
                             'prize' => 0,
+                            'entry_fee_paid' => 0,
+                            'prize_pool_contribution' => 0,
                             'registered_at' => $startsAt->copy()->subDays(4),
                         ]);
                     }
@@ -846,6 +848,8 @@ class DemoActivitySeeder extends Seeder
                         'seed' => $index + 1,
                         'status' => 'registered',
                         'prize' => 0,
+                        'entry_fee_paid' => $feePaid ? (int) $definition['entry_fee'] : 0,
+                        'prize_pool_contribution' => $feePaid ? $netContribution : 0,
                         'registered_at' => $startsAt->copy()->subDays(3),
                     ]);
 
@@ -1049,16 +1053,29 @@ class DemoActivitySeeder extends Seeder
     private function seedRunningTournamentGames(Tournament $tournament, Collection $ordered): void
     {
         if ($tournament->format === 'single_elimination' && $ordered->count() >= 8) {
-            $pairs = [[0, 7], [3, 4]];
+            $quarterPairs = [[0, 7], [3, 4], [1, 6], [2, 5]];
+            $quarterWinners = [];
 
-            foreach ($pairs as $index => [$first, $second]) {
+            foreach ($quarterPairs as $index => [$winner, $loser]) {
                 $this->createTournamentGame(
                     $tournament,
-                    $ordered[$first],
-                    $ordered[$second],
+                    $ordered[$winner],
+                    $ordered[$loser],
                     'quarter_final',
                     1,
                     $this->tournamentGameStart($tournament, 1, $index),
+                );
+
+                $quarterWinners[] = $winner;
+            }
+
+            foreach (array_chunk($quarterWinners, 2) as $index => [$first, $second]) {
+                $this->createPendingTournamentGame(
+                    $tournament,
+                    $ordered[$first],
+                    $ordered[$second],
+                    'semi_final',
+                    2,
                 );
             }
 
@@ -1228,6 +1245,30 @@ class DemoActivitySeeder extends Seeder
         Move::query()->insert($moves);
 
         return $game;
+    }
+
+    private function createPendingTournamentGame(
+        Tournament $tournament,
+        User $white,
+        User $black,
+        string $stage,
+        int $round,
+    ): Game {
+        return Game::query()->create([
+            'white_player_id' => $white->id,
+            'black_player_id' => $black->id,
+            'winner_id' => null,
+            'tournament_id' => $tournament->id,
+            'stage' => $stage,
+            'round_number' => $round,
+            'time_control' => $tournament->time_control,
+            'status' => 'pending',
+            'result' => null,
+            'is_rated' => true,
+            'is_public' => true,
+            'entry_fee' => 0,
+            'prize' => 0,
+        ]);
     }
 
     private function randomBetween(int &$state, int $min, int $max): int

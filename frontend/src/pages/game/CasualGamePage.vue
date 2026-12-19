@@ -842,12 +842,6 @@ watch(
         class="rounded-xl border border-[#A9C98A] bg-[#F0F8E8] px-4 py-3.5 text-center text-sm font-semibold text-[#2F4A22]"
       >
         {{ statusMessage }}
-        <span
-          v-if="!isRanked && !game.joinCode"
-          class="mt-2 block text-sm font-normal"
-        >
-          Partilha o endereço desta página com o teu adversário.
-        </span>
       </div>
 
       <div

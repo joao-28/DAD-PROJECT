@@ -1,4 +1,5 @@
 import { config } from "./config.js"
+import { normalizeRatings } from "./services/auth.js"
 
 /**
  * Verifies a Sanctum token against the Laravel API and returns the public
@@ -34,7 +35,7 @@ export const resolveUserFromToken = async (token) => {
             name: String(user.name || "Jogador"),
             guest: false,
             photo_url: typeof user.photo_url === "string" && user.photo_url ? user.photo_url : null,
-            ratings: user.ratings ?? null,
+            ratings: normalizeRatings(user.ratings),
         }
     } catch {
         return null
