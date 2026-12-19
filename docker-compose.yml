@@ -15,6 +15,7 @@ services:
       RUN_MIGRATIONS: "true"
       RUN_SEED: "true"
       LOG_CHANNEL: stderr
+      PUBLIC_STORAGE_PATH: /data/storage
     volumes:
       - dad-sqlite:/data
     restart: unless-stopped

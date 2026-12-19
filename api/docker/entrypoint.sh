@@ -8,6 +8,10 @@ if [ ! -f "$DB_PATH" ]; then
     touch "$DB_PATH"
 fi
 
+# Uploads live on the persistent volume alongside the SQLite database.
+export PUBLIC_STORAGE_PATH="${PUBLIC_STORAGE_PATH:-/data/storage}"
+mkdir -p "$PUBLIC_STORAGE_PATH"
+
 if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
     php artisan migrate --force --no-interaction
 fi

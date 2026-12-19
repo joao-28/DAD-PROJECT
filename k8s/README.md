@@ -169,9 +169,9 @@ Tags currently running in `dad-group-36`:
 
 | Image | Tag |
 |---|---|
-| `api` | `v1.4.2` |
-| `ws` | `v1.4.2` |
-| `web` | `v1.4.2` |
+| `api` | `v1.4.3` |
+| `ws` | `v1.4.3` |
+| `web` | `v1.4.3` |
 
 `v1.0.1` only adds a middleware (`ForceJsonResponse`) that forces JSON
 negotiation on `/api/*`, so a request without an `Accept` header returns `401`

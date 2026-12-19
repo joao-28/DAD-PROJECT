@@ -40,7 +40,7 @@ spec:
       containers:
         - name: api
           # Internal ESTG registry: HTTPS on 443 with a self-signed certificate.
-          image: registry-172.22.21.115.sslip.io/dad-group-36/api:v1.4.2
+          image: registry-172.22.21.115.sslip.io/dad-group-36/api:v1.4.3
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
@@ -62,6 +62,8 @@ spec:
             # successful seed. Required so the deployed platform has demo users.
             - name: RUN_SEED
               value: "true"
+            - name: PUBLIC_STORAGE_PATH
+              value: "/data/storage"
           volumeMounts:
             - name: data
               mountPath: /data

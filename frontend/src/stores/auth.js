@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { useAPIStore } from './api'
+import { useThemeStore } from './theme'
 
 export const useAuthStore = defineStore('auth', () => {
   const apiStore = useAPIStore()
+  const themeStore = useThemeStore()
   const currentUser = ref(undefined)
   const actingAsPlayer = ref(false)
 
@@ -13,6 +15,7 @@ export const useAuthStore = defineStore('auth', () => {
       if (!token) {
         currentUser.value = undefined
         actingAsPlayer.value = false
+        themeStore.resetSelections()
       }
     },
     { flush: 'sync' },

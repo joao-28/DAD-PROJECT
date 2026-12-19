@@ -108,6 +108,18 @@ export const useThemeStore = defineStore('theme', () => {
 
   const clearSelection = (type) => selectItem(type, null)
 
+  const resetSelections = () => {
+    theme.value = null
+    selections.value = emptySelections()
+
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem(SELECTIONS_KEY)
+    } catch {
+      // A full or unavailable storage should not break logout.
+    }
+  }
+
   const boardThemeColors = computed(
     () => selections.value?.theme?.config ?? null,
   )
@@ -128,6 +140,7 @@ export const useThemeStore = defineStore('theme', () => {
     selectedFor,
     selectItem,
     clearSelection,
+    resetSelections,
     boardThemeColors,
     pieceConfig,
     kingIconUrl,
