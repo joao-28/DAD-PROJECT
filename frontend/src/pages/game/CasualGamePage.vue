@@ -426,7 +426,7 @@ const abortedMessage = computed(() => {
   if (state?.status !== 'aborted') return ''
 
   if (state.resultReason === 'first_move_timeout') {
-    return 'Partida anulada: a primeira jogada não foi feita nos 10 segundos iniciais.'
+    return 'Partida anulada: a primeira jogada não foi feita nos 30 segundos iniciais.'
   }
 
   return 'Partida anulada.'

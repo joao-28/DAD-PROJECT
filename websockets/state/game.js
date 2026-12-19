@@ -38,7 +38,7 @@ const JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 // A player always has a few free seconds to make the first move, like Lichess:
 // the clock only starts counting after that move (or when the grace expires).
-export const FIRST_MOVE_GRACE_SECONDS = 10
+export const FIRST_MOVE_GRACE_SECONDS = 30
 
 // Guests have no persisted Elo. A neutral value keeps serialized creator
 // ratings stable, but guests are never allowed into rating-window tables.
