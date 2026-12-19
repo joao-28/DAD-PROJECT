@@ -95,7 +95,7 @@ const create = async () => {
         v-if="isArena"
         class="rounded-lg border border-[#E0C9A0] bg-[#FBF4E6] px-3 py-2 text-xs text-muted-foreground"
       >
-        Estilo chess.com: a arena fica aberta durante o intervalo escolhido, os
+        A arena fica aberta durante o intervalo escolhido, os
         jogadores podem entrar a qualquer momento e defrontam adversários com
         pontuação semelhante. Vitória vale 2 pontos, empate 1 e derrota 0.
       </p>
