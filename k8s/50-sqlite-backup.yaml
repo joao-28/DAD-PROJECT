@@ -39,7 +39,7 @@ spec:
             fsGroup: 33
           containers:
             - name: backup
-              image: registry-172.22.21.115.sslip.io/dad-group-36/api:v1.4.1
+              image: registry-172.22.21.115.sslip.io/dad-group-36/api:v1.4.2
               imagePullPolicy: IfNotPresent
               securityContext:
                 allowPrivilegeEscalation: false
